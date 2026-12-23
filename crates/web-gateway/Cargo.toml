@@ -1,0 +1,22 @@
+[package]
+name = "web-gateway"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+redmine-core.workspace = true
+redmine-client.workspace = true
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+uuid.workspace = true
+url.workspace = true
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
+
+[dev-dependencies]
+redmine-client = { path = "../redmine-client", features = ["test-support"] }
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+serde_json.workspace = true
