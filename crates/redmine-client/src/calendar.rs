@@ -60,7 +60,7 @@ impl RedmineSession {
         Ok(key)
     }
 
-    async fn json<T: DeserializeOwned>(&self, target: Url) -> Result<T, ApiError> {
+    pub(super) async fn json<T: DeserializeOwned>(&self, target: Url) -> Result<T, ApiError> {
         let mut key = self.api_key(None).await?;
         let mut response = self
             .get_with_key(target.clone(), Some(key.as_str()))
@@ -74,7 +74,11 @@ impl RedmineSession {
                 return Err(api_unavailable());
             }
         }
-        let body = self.authenticated_body(response).await?;
+        if response.url().path().trim_end_matches('/') == "/login" {
+            return Err(ApiError::new(ErrorCode::SessionExpired));
+        }
+        check_status(response.status())?;
+        let body = read_limited(response, MAX_JSON).await?;
         serde_json::from_str(&body).map_err(|_| ApiError::new(ErrorCode::UnexpectedResponse))
     }
 
