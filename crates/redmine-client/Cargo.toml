@@ -1,0 +1,21 @@
+[package]
+name = "redmine-client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+test-support = []
+
+[dependencies]
+redmine-core.workspace = true
+reqwest.workspace = true
+scraper.workspace = true
+url.workspace = true
+zeroize.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+serde.workspace = true
