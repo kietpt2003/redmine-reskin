@@ -218,3 +218,22 @@ async fn many_projects_are_split_into_short_queries() {
             .all(|query| all(query, "v[project_id][]").len() <= PROJECTS_PER_QUERY)
     );
 }
+
+#[tokio::test]
+async fn whole_load_stops_at_its_time_budget() {
+    let mock = mock(hierarchy()).await;
+    let error = mock
+        .session
+        .explorer_within(&ExplorerQuery::default(), Duration::ZERO)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::UpstreamUnavailable);
+    assert!(error.message.contains("thu hẹp bộ lọc"));
+    // The session stays usable for a narrower retry.
+    assert!(
+        mock.session
+            .explorer(&ExplorerQuery::default())
+            .await
+            .is_ok()
+    );
+}
