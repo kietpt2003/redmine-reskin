@@ -9,7 +9,7 @@ const help = `Cloudflare commands (run npm scripts from this worktree):
   cloudflare:login       Sign in to Wrangler
   cloudflare:whoami      Check active Cloudflare account
   cloudflare:project     Create the Pages project (once)
-  cloudflare:configure   Upload PUBLIC_ORIGIN and GATEWAY_ORIGIN as Pages secrets
+  cloudflare:configure   Upload origins and GATEWAY_PROXY_SECRET as Pages secrets
   build:pages           Build web + package the Pages API Worker
   dev:pages             Run Pages locally at 127.0.0.1:8790 (Rust on 8788)
   deploy:pages          Build + deploy to CF_PAGES_PROJECT / CF_PAGES_BRANCH
@@ -27,6 +27,15 @@ export function gatewayBind(env) {
     throw new Error('GATEWAY_BIND must be 127.0.0.1:<port> with port 1024–65535.');
   }
   return bind;
+}
+// Without it every web user shares one login limit, so public deployments must set it.
+function proxySecret(env) {
+  const value = env.GATEWAY_PROXY_SECRET;
+  if (!value || !/^[\x21-\x7e]{32,}$/.test(value))
+    throw new Error(
+      'Set GATEWAY_PROXY_SECRET (32+ characters, same value for gateway and Pages). Generate: openssl rand -hex 32',
+    );
+  return value;
 }
 function projectName(env) {
   const value = env.CF_PAGES_PROJECT;
@@ -60,6 +69,7 @@ export function plan(command, env) {
         stdin: JSON.stringify({
           PUBLIC_ORIGIN: env.PUBLIC_ORIGIN,
           GATEWAY_ORIGIN: env.GATEWAY_ORIGIN,
+          GATEWAY_PROXY_SECRET: proxySecret(env),
         }),
       };
     }
@@ -93,7 +103,8 @@ export function plan(command, env) {
       );
     case 'serve': {
       // Local Pages preview uses HTTP loopback; deployed Pages always uses HTTPS.
-      parseOrigin(env.PUBLIC_ORIGIN, true);
+      // The gateway inherits the secret from the environment; envPatch is printed by --dry-run.
+      if (parseOrigin(env.PUBLIC_ORIGIN, true).protocol === 'https:') proxySecret(env);
       return {
         binary: 'cargo',
         args: ['run', '--release', '--locked', '-p', 'web-gateway'],

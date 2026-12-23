@@ -1,5 +1,9 @@
 // Pages advanced-mode Worker. Only /api/* invokes it (see _routes.json).
 // Credentials stay in the Rust gateway; the browser uses the Pages host cookie.
+// Longer than the slowest gateway answer (project explorer: 80s in crates/redmine-client),
+// shorter than Cloudflare's own 125s proxy read timeout.
+const GATEWAY_TIMEOUT_MS = 100_000;
+
 function problem(status, code, message) {
   return Response.json(
     { code, message },
@@ -62,6 +66,13 @@ export default {
       const value = request.headers.get(name);
       if (value !== null) headers.set(name, value);
     }
+    // Every Tunnel request reaches the gateway from one address. Report the real client for the
+    // login throttle; the secret proves that this Worker, not a direct caller, set the address.
+    const clientIp = request.headers.get('CF-Connecting-IP');
+    if (incoming.pathname === '/api/auth/login' && env.GATEWAY_PROXY_SECRET && clientIp) {
+      headers.set('X-Reskin-Client-IP', clientIp);
+      headers.set('X-Reskin-Proxy-Secret', env.GATEWAY_PROXY_SECRET);
+    }
     // Do not forward arbitrary auth/host headers or synthesize a valid Origin.
     try {
       const result = await fetch(upstream, {
@@ -69,7 +80,7 @@ export default {
         headers,
         body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body,
         redirect: 'manual',
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
         cf: { cacheTtl: 0, cacheEverything: false },
       });
       if (result.status >= 300 && result.status < 400) {

@@ -7,6 +7,7 @@ const env = {
   PUBLIC_ORIGIN: 'https://demo.pages.dev',
   GATEWAY_ORIGIN: 'https://demo.trycloudflare.com',
 };
+const secret = 'fixture-proxy-secret-0123456789abcdef';
 const request = (path, options) => new Request(`https://demo.pages.dev${path}`, options);
 async function mockFetch(fn, task) {
   const previous = globalThis.fetch;
@@ -109,6 +110,55 @@ test('forwards API path/query, method, body, original Origin and cookies; preser
   );
 });
 
+test('reports the real client IP with the shared secret on login only', async () => {
+  const sent = [];
+  await mockFetch(
+    async (url, init) => {
+      sent.push([
+        init.headers.get('X-Reskin-Client-IP'),
+        init.headers.get('X-Reskin-Proxy-Secret'),
+      ]);
+      return Response.json({});
+    },
+    async () => {
+      const headers = {
+        Origin: env.PUBLIC_ORIGIN,
+        'CF-Connecting-IP': '203.0.113.7',
+        'X-Reskin-Client-IP': '198.51.100.1',
+        'X-Reskin-Proxy-Secret': 'spoofed',
+      };
+      const login = () => request('/api/auth/login', { method: 'POST', headers, body: '{}' });
+      const configured = { ...env, GATEWAY_PROXY_SECRET: secret };
+      await worker.fetch(login(), configured);
+      await worker.fetch(login(), env);
+      await worker.fetch(request('/api/calendar', { headers }), configured);
+    },
+  );
+  assert.deepEqual(sent, [
+    ['203.0.113.7', secret],
+    [null, null],
+    [null, null],
+  ]);
+});
+
+test('waits longer than the 80s explorer budget but less than the 125s Cloudflare limit', async () => {
+  const original = AbortSignal.timeout;
+  let limit;
+  AbortSignal.timeout = (value) => {
+    limit = value;
+    return original.call(AbortSignal, value);
+  };
+  try {
+    await mockFetch(
+      async () => Response.json({}),
+      () => worker.fetch(request('/api/projects/explorer'), env),
+    );
+  } finally {
+    AbortSignal.timeout = original;
+  }
+  assert.ok(limit > 80_000 && limit < 125_000, String(limit));
+});
+
 test('does not follow redirects, expose tunnel HTML errors or retry mutations', async () => {
   for (const result of [
     new Response(null, { status: 302, headers: { Location: 'https://foreign.example' } }),
@@ -193,10 +243,19 @@ test('command plans isolate gateway port, keep Tunnel tokens out of arguments an
   const named = plan('tunnel', { TUNNEL_TOKEN: 'fixture-secret' });
   assert.ok(!JSON.stringify(named).includes('fixture-secret'));
   assert.throws(() => plan('tunnel', {}));
-  const config = plan('configure', { ...env, CF_PAGES_PROJECT: 'demo' });
-  assert.deepEqual(JSON.parse(config.stdin), env);
-  assert.throws(() => plan('configure', { ...env, CF_PAGES_PROJECT: 'invalid/name' }));
-  const serve = plan('serve', env);
+  const shared = { ...env, GATEWAY_PROXY_SECRET: secret };
+  const config = plan('configure', { ...shared, CF_PAGES_PROJECT: 'demo' });
+  assert.deepEqual(JSON.parse(config.stdin), shared);
+  assert.ok(!JSON.stringify(config.args).includes(secret));
+  for (const value of [undefined, '', 'short', ' '.repeat(40)]) {
+    const invalid = { ...env, CF_PAGES_PROJECT: 'demo', GATEWAY_PROXY_SECRET: value };
+    assert.throws(() => plan('configure', invalid), /GATEWAY_PROXY_SECRET/);
+    assert.throws(() => plan('serve', invalid), /GATEWAY_PROXY_SECRET/);
+  }
+  assert.ok(plan('serve', { PUBLIC_ORIGIN: 'http://127.0.0.1:8790' }));
+  assert.throws(() => plan('configure', { ...shared, CF_PAGES_PROJECT: 'invalid/name' }));
+  const serve = plan('serve', shared);
+  assert.ok(!JSON.stringify(serve).includes(secret));
   assert.equal(serve.envPatch.GATEWAY_BIND, '127.0.0.1:8788');
   assert.match(serve.envPatch.CARGO_TARGET_DIR, /\.cloudflare\/gateway-target$/);
   assert.ok(serve.args.includes('--locked'));
