@@ -1,0 +1,8 @@
+node_modules/
+target/
+dist/
+apps/web/dist/
+apps/desktop/src-tauri/gen/
+packages/contracts/src/index.ts
+package-lock.json
+Cargo.lock

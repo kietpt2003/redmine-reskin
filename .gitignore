@@ -1,0 +1,32 @@
+# Local credentials and company data
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+secrets/
+.auth/
+playwright/.auth/
+
+# Build and local tools
+node_modules/
+target/
+dist/
+coverage/
+test-results/
+playwright-report/
+.worktrees/
+.DS_Store
+__pycache__/
+*.pyc
+apps/desktop/src-tauri/gen/
+
+# Installers and release artifacts
+*.dmg
+*.exe
+*.msi
+*.app/
+artifacts/

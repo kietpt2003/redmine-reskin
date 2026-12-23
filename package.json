@@ -1,0 +1,48 @@
+{
+  "name": "redmine-reskin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0",
+    "npm": ">=10"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite --config apps/web/vite.config.ts",
+    "dev:api": "cargo run -p web-gateway",
+    "dev:desktop": "tauri dev --config apps/desktop/src-tauri/tauri.conf.json",
+    "build:web": "npm run typecheck && vite build --config apps/web/vite.config.ts",
+    "build:desktop": "tauri build --config apps/desktop/src-tauri/tauri.conf.json",
+    "preview": "vite preview --config apps/web/vite.config.ts",
+    "typecheck": "tsc --noEmit -p apps/web/tsconfig.json",
+    "contracts": "cargo run -p redmine-core --bin export-contracts",
+    "check:contracts": "cargo run -p redmine-core --bin export-contracts -- --check",
+    "check:docs": "python3 scripts/check_project_config.py",
+    "format": "prettier --write apps/web/src apps/web/vite.config.ts scripts/*.mjs tests/browser playwright.config.ts && cargo fmt --all",
+    "check:format": "prettier --check apps/web/src apps/web/vite.config.ts scripts/*.mjs tests/browser playwright.config.ts && cargo fmt --all -- --check",
+    "test": "playwright test",
+    "test:rust": "cargo test",
+    "check:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
+    "probe:redmine": "cargo run -p redmine-client --bin probe-redmine",
+    "tauri": "tauri",
+    "icons": "node scripts/sync-brand.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@tauri-apps/cli": "2.13.1",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "vite": "8.4.5"
+  },
+  "packageManager": "npm@10.9.2"
+}
