@@ -2,6 +2,10 @@
 
 Áp dụng cho source hiện tại, phiên bản 0.1.0. Các lệnh chính dưới đây dùng Terminal macOS (zsh/bash). Luôn chạy từ thư mục gốc chứa `package.json` và `Cargo.toml`.
 
+## Web online bằng Cloudflare Worker
+
+Muốn web kết nối Redmine mà không chạy server trên máy, dùng [hướng dẫn Pages + Worker](CLOUDFLARE-WORKER.md). Các lệnh bên dưới là phát triển local/desktop và vẫn được giữ nguyên.
+
 ## 1. Chọn cách chạy
 
 | Nhu cầu | Lệnh chính | Cần mở gì? |

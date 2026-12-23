@@ -1,0 +1,304 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Redmine } from '../../apps/worker/src/redmine.ts';
+import { RedmineApi, monthRange, validDate } from '../../apps/worker/src/api.ts';
+import { RedmineSessionObject } from '../../apps/worker/src/session.ts';
+import { redmineFixture } from './fixture.mjs';
+
+async function fixture(t) {
+  const mock = await redmineFixture();
+  t.after(() => mock.close());
+  const client = new Redmine(undefined, mock.base);
+  return { ...mock, client, api: new RedmineApi(client) };
+}
+const credentials = () => ({ username: 'demo', password: 'valid' });
+
+test('login verifies CSRF/cookies and profile, clears password and never serializes credentials', async (t) => {
+  const f = await fixture(t);
+  const input = credentials();
+  const profile = await f.client.login(input);
+  assert.deepEqual(profile, { id: 42, login: 'demo', displayName: 'Demo User' });
+  assert.equal(input.password, '');
+  const snapshot = f.client.snapshot(Date.now() + 60000);
+  assert.ok(!JSON.stringify(snapshot).includes('password'));
+  const restored = new Redmine(snapshot, f.base);
+  assert.equal((await restored.profile()).id, 42);
+  const issue = await new RedmineApi(restored).issue(11);
+  assert.equal(issue.subject, 'Task 11');
+  assert.ok(
+    f.calls.some(
+      (call) => call.path === '/issues/11.json' && call.headers['x-redmine-api-key'] === f.key(),
+    ),
+  );
+});
+
+test('bad credentials, two factor and cross-origin redirect fail without following another host', async (t) => {
+  const f = await fixture(t);
+  f.mode.failLogin = true;
+  await assert.rejects(f.client.login(credentials()), (e) => e.code === 'INVALID_CREDENTIALS');
+  f.mode.failLogin = false;
+  f.mode.twoFactor = true;
+  await assert.rejects(f.client.login(credentials()), (e) => e.code === 'TWO_FACTOR_REQUIRED');
+  f.mode.twoFactor = false;
+  f.mode.crossRedirect = true;
+  await assert.rejects(f.client.login(credentials()), (e) => e.code === 'UNEXPECTED_RESPONSE');
+});
+
+test('calendar paginates actual server size and filters month/user; comments normalize null', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  const month = await f.api.calendar('2026-12');
+  assert.deepEqual(
+    month.entries.map((e) => e.id),
+    [1, 2, 5],
+  );
+  assert.equal(month.entries[0].comments, '');
+  const calls = f.calls.filter((c) => c.path === '/time_entries.json');
+  assert.deepEqual(
+    calls.map((c) => c.query.get('offset')),
+    ['0', '2', '4'],
+  );
+  assert.equal(calls[0].query.get('user_id'), '42');
+  assert.equal(calls[0].query.get('to'), '2026-12-31');
+  assert.deepEqual(monthRange('2024-02'), ['2024-02-01', '2024-02-29']);
+  assert.equal(validDate('2026-02-29'), false);
+  await assert.rejects(f.api.calendar('2026-13'), (e) => e.code === 'INVALID_INPUT');
+});
+
+test('API key refresh retries only a rejected GET and accounts retain isolated jars/keys', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  await f.api.issue(11);
+  f.mode.keyVersion = 2;
+  await f.api.issue(11);
+  assert.equal(f.calls.filter((c) => c.path === '/my/api_key').length, 2);
+  const other = new Redmine(undefined, f.base);
+  await other.login({ username: 'second', password: 'valid' });
+  assert.equal((await other.profile()).id, 43);
+  await new RedmineApi(other).issue(11);
+  assert.notEqual(other.snapshot(0).apiKey, f.client.snapshot(0).apiKey);
+});
+
+test('editor comes from actual form, validates optimistic lock and sends only changed fields', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  const editor = await f.api.editor(11);
+  assert.equal(editor.fields.length, 5);
+  assert.equal(editor.fields[0].label, 'Subject');
+  assert.equal(editor.lockVersion, '4');
+  assert.equal(editor.fields[1].options.length, 2);
+  assert.equal(editor.fields.at(-1).multiple, true);
+  await assert.rejects(
+    f.api.update(11, { lockVersion: '3', changes: [{ key: 'issue[subject]', values: ['New'] }] }),
+    (e) => e.code === 'CONFLICT',
+  );
+  await assert.rejects(
+    f.api.update(11, { lockVersion: '4', changes: [{ key: 'issue[admin]', values: ['yes'] }] }),
+    (e) => e.code === 'VALIDATION_FAILED',
+  );
+  await assert.rejects(
+    f.api.update(11, { lockVersion: '4', changes: [{ key: 'issue[status_id]', values: ['99'] }] }),
+    (e) => e.code === 'VALIDATION_FAILED',
+  );
+  assert.equal(f.writes.length, 0);
+  const saved = await f.api.update(11, {
+    lockVersion: '4',
+    changes: [{ key: 'issue[subject]', values: ['New'] }],
+  });
+  assert.equal(saved.issue.subject, 'New');
+  assert.equal(f.writes.length, 1);
+  assert.equal(f.writes[0].params.has('issue[done_ratio]'), false);
+});
+
+test('completion uses workflow status, updates only incorrect fields, skips completed and rejects unsupported', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  const result = await f.api.complete(11);
+  assert.equal(result.issue.status.id, 77);
+  assert.equal(result.issue.done_ratio, 100);
+  assert.equal(result.warning, null);
+  assert.equal((await f.api.complete(11)).updated, false);
+  assert.equal(f.writes.length, 1);
+  f.issues.get(12).done_ratio = 100;
+  await f.api.complete(12);
+  assert.equal(f.writes.at(-1).params.has('issue[done_ratio]'), false);
+  f.mode.unsupported = true;
+  await assert.rejects(f.api.complete(13), (e) => e.code === 'VALIDATION_FAILED');
+});
+
+test('permission/validation errors preserve session; failed reload after write returns saved warning', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  f.mode.rejectWrite = true;
+  await assert.rejects(
+    f.api.complete(11),
+    (e) => e.code === 'VALIDATION_FAILED' && e.message.includes('Required custom'),
+  );
+  assert.equal((await f.client.profile()).id, 42);
+  f.mode.rejectWrite = false;
+  f.mode.forbidden = true;
+  await assert.rejects(f.api.issue(11), (e) => e.code === 'PERMISSION_DENIED');
+  f.mode.forbidden = false;
+  f.mode.reloadFailure = true;
+  const result = await f.api.complete(11);
+  assert.equal(result.updated, true);
+  assert.equal(result.issue, null);
+  assert.ok(result.warning);
+  assert.equal(f.writes.length, 1);
+});
+
+test('time logging validates input, returns project activities and never retries a mutation', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  const form = await f.api.timeLogForm(11);
+  assert.deepEqual(
+    form.activities.map((a) => a.value),
+    ['5', '6'],
+  );
+  assert.equal(form.defaultActivity, '5');
+  const valid = { spentOn: '2026-12-01', hours: 2, activityId: 5, comments: 'review' };
+  await assert.rejects(
+    f.api.logTime(11, { ...valid, hours: 25 }),
+    (e) => e.code === 'INVALID_INPUT',
+  );
+  const result = await f.api.logTime(11, valid);
+  assert.equal(result.entry.hours, 2);
+  assert.equal(f.logs.length, 1);
+  f.mode.logStatus = 401;
+  await assert.rejects(f.api.logTime(11, valid), (e) => e.code === 'PERMISSION_DENIED');
+  assert.equal(
+    f.calls.filter((c) => c.path === '/time_entries.json' && c.method === 'POST').length,
+    2,
+  );
+});
+
+test('project explorer filters ancestors/descendants, inactive status, dates and assignment', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  const result = await f.api.explorer({
+    onlyMine: true,
+    includeInactive: false,
+    createdSince: '2026-10-01',
+    projectIds: [1],
+  });
+  assert.deepEqual(
+    result.projects.map((p) => p.id),
+    [1, 2],
+  );
+  assert.equal(result.tasks[0].spent_hours, 8);
+  const call = f.calls.find((c) => c.path === '/issues.json');
+  assert.equal(call.query.get('op[status_id]'), '*');
+  assert.deepEqual(call.query.getAll('v[project_id][]'), ['1', '2']);
+  assert.equal(call.query.get('v[assigned_to_id][]'), 'me');
+  assert.deepEqual(
+    await f.api.explorer({
+      onlyMine: false,
+      includeInactive: false,
+      createdSince: null,
+      projectIds: [],
+    }),
+    { projects: [], tasks: [] },
+  );
+});
+
+test('Durable Object restores isolated sessions without persisting password and purges logout/expiry', async (t) => {
+  const f = await fixture(t);
+  const data = new Map();
+  let alarm = null;
+  const storage = {
+    get: async (k) => structuredClone(data.get(k)),
+    put: async (k, v) => data.set(k, structuredClone(v)),
+    deleteAll: async () => data.clear(),
+    deleteAlarm: async () => {
+      alarm = null;
+    },
+    setAlarm: async (v) => {
+      alarm = v;
+    },
+  };
+  const env = {
+    PUBLIC_ORIGIN: 'http://127.0.0.1:8790',
+    LOCAL_DEV: 'true',
+    TEST_REDMINE_ORIGIN: f.base,
+  };
+  const object = new RedmineSessionObject({ storage }, env);
+  const response = await object.fetch(
+    new Request('https://session.internal/internal/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(credentials()),
+    }),
+  );
+  assert.equal(response.status, 200);
+  assert.ok(alarm > Date.now());
+  assert.ok(!JSON.stringify([...data]).includes('password'));
+  const restored = new RedmineSessionObject({ storage }, env);
+  assert.equal(
+    (await restored.fetch(new Request('https://pages.example/api/auth/me'))).status,
+    200,
+  );
+  await restored.fetch(new Request('https://session.internal/internal/logout', { method: 'POST' }));
+  assert.equal(data.size, 0);
+  assert.equal(alarm, null);
+  assert.equal(
+    (await restored.fetch(new Request('https://pages.example/api/calendar?month=2026-12'))).status,
+    401,
+  );
+});
+
+test('login throttle serializes concurrent attempts and clears its bucket on alarm', async () => {
+  const data = new Map();
+  const storage = {
+    get: async (key) => structuredClone(data.get(key)),
+    put: async (key, value) => data.set(key, structuredClone(value)),
+    deleteAll: async () => data.clear(),
+    deleteAlarm: async () => {},
+    setAlarm: async () => {},
+  };
+  const object = new RedmineSessionObject(
+    { storage },
+    { PUBLIC_ORIGIN: 'https://example.pages.dev' },
+  );
+  const requests = await Promise.all(
+    Array.from({ length: 11 }, () =>
+      object.fetch(new Request('https://session.internal/internal/throttle', { method: 'POST' })),
+    ),
+  );
+  assert.equal(requests.filter((r) => r.status === 200).length, 10);
+  assert.equal(requests.at(-1).status, 429);
+  await object.alarm();
+  assert.equal(data.size, 0);
+  assert.equal(
+    (
+      await object.fetch(
+        new Request('https://session.internal/internal/throttle', { method: 'POST' }),
+      )
+    ).status,
+    200,
+  );
+});
+
+test('expired session purges persisted cookies and key before any upstream call', async () => {
+  const data = new Map([
+    [
+      'session',
+      {
+        jar: { fixture: 'must not deserialize' },
+        apiKey: 'fixture-secret',
+        expiresAt: Date.now() - 1,
+      },
+    ],
+  ]);
+  const storage = {
+    get: async (key) => data.get(key),
+    deleteAll: async () => data.clear(),
+    deleteAlarm: async () => {},
+  };
+  const object = new RedmineSessionObject(
+    { storage },
+    { PUBLIC_ORIGIN: 'https://example.pages.dev' },
+  );
+  const response = await object.fetch(new Request('https://example.pages.dev/api/auth/me'));
+  assert.equal(response.status, 401);
+  assert.equal(data.size, 0);
+});

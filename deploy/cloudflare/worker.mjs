@@ -34,6 +34,23 @@ export default {
     if (incoming.pathname !== '/api' && !incoming.pathname.startsWith('/api/')) {
       return env.ASSETS.fetch(request);
     }
+    if (env.REDMINE_BACKEND) {
+      try {
+        const headers = new Headers(request.headers);
+        // Service binding is private. Replace any browser-supplied value with the edge address.
+        headers.delete('X-Reskin-Client-IP');
+        const ip = request.headers.get('CF-Connecting-IP');
+        if (ip) headers.set('X-Reskin-Client-IP', ip);
+        return await env.REDMINE_BACKEND.fetch(new Request(request, { headers }));
+      } catch {
+        return problem(
+          502,
+          'UPSTREAM_UNAVAILABLE',
+          'Chưa kết nối được backend Cloudflare Worker. Kiểm tra service binding REDMINE_BACKEND.',
+        );
+      }
+    }
+    // Legacy Tunnel configuration remains available when no service binding is supplied.
     let upstream;
     try {
       const local =

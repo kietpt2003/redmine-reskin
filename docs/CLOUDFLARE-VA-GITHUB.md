@@ -1,10 +1,8 @@
-# Deploy Cloudflare Pages + Tunnel và build app bằng GitHub Actions
+# Cloudflare deployment và GitHub builds
 
-Cấu hình nằm trên branch `task/DEPLOY-01-cloudflare-github` (đã gộp Calendar và Dự án từ `main`). Các lệnh bên dưới chạy tại thư mục gốc của dự án:
+Hướng deploy web hiện tại đã chuyển sang **Pages + Cloudflare Worker**, không cần máy local/Tunnel/domain. Làm theo [hướng dẫn Cloudflare Worker](CLOUDFLARE-WORKER.md).
 
-```sh
-cd /Volumes/KINGSTON/SOURCE/redmine-reskin
-```
+Các phần Tunnel dưới đây giữ làm tham khảo cho luồng gateway cũ. Không chạy `cloudflare:configure` hoặc điền `GATEWAY_ORIGIN` nếu dùng Worker mới.
 
 ## 1. Mô hình chạy
 

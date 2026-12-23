@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "redmine-reskin-api",
+  "main": "apps/worker/src/index.ts",
+  "compatibility_date": "2026-12-23",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "vars": {
+    "PUBLIC_ORIGIN": "https://redmine-reskin.pages.dev"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "REDMINE_SESSIONS",
+        "class_name": "RedmineSessionObject"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RedmineSessionObject"]
+    }
+  ],
+  "preview_urls": false
+}
