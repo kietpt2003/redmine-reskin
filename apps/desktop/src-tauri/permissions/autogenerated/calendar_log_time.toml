@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-calendar-log-time"
+description = "Enables the calendar_log_time command without any pre-configured scope."
+commands.allow = ["calendar_log_time"]
+
+[[permission]]
+identifier = "deny-calendar-log-time"
+description = "Denies the calendar_log_time command without any pre-configured scope."
+commands.deny = ["calendar_log_time"]

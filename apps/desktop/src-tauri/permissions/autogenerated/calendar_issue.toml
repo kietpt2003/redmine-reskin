@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-calendar-issue"
+description = "Enables the calendar_issue command without any pre-configured scope."
+commands.allow = ["calendar_issue"]
+
+[[permission]]
+identifier = "deny-calendar-issue"
+description = "Denies the calendar_issue command without any pre-configured scope."
+commands.deny = ["calendar_issue"]

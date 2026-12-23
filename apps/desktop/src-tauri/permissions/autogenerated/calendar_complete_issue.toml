@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-calendar-complete-issue"
+description = "Enables the calendar_complete_issue command without any pre-configured scope."
+commands.allow = ["calendar_complete_issue"]
+
+[[permission]]
+identifier = "deny-calendar-complete-issue"
+description = "Denies the calendar_complete_issue command without any pre-configured scope."
+commands.deny = ["calendar_complete_issue"]
