@@ -13,7 +13,7 @@ use redmine_core::{ExplorerData, ExplorerQuery, business_error};
 use redmine_core::{TimeLogForm, TimeLogInput, TimeLogSave};
 use std::{
     collections::HashMap,
-    net::SocketAddr,
+    net::{IpAddr, Ipv6Addr, SocketAddr},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -23,6 +23,9 @@ use uuid::Uuid;
 const COOKIE: &str = "reskin_session";
 const SESSION_TTL: Duration = Duration::from_secs(8 * 60 * 60);
 const LOGIN_WINDOW: Duration = Duration::from_secs(60);
+// Set by deploy/cloudflare/worker.mjs; trusted only together with the shared secret.
+const PROXY_CLIENT_IP: &str = "x-reskin-client-ip";
+const PROXY_SECRET: &str = "x-reskin-proxy-secret";
 
 struct StoredSession {
     client: Arc<RedmineSession>,
@@ -38,8 +41,9 @@ struct Attempts {
 pub struct AppState {
     origin: String,
     secure_cookie: bool,
+    proxy_secret: Option<Arc<str>>,
     sessions: Arc<Mutex<HashMap<String, StoredSession>>>,
-    attempts: Arc<Mutex<HashMap<std::net::IpAddr, Attempts>>>,
+    attempts: Arc<Mutex<HashMap<IpAddr, Attempts>>>,
     #[cfg(test)]
     test_upstream: Option<url::Url>,
 }
@@ -60,11 +64,36 @@ impl AppState {
         Ok(Self {
             secure_cookie: url.scheme() == "https",
             origin,
+            proxy_secret: None,
             sessions: Default::default(),
             attempts: Default::default(),
             #[cfg(test)]
             test_upstream: None,
         })
+    }
+
+    /// Lets the Pages Worker report the real client address behind a shared Tunnel connection.
+    pub fn with_proxy_secret(mut self, secret: &str) -> Result<Self, &'static str> {
+        if secret.len() < 32 || !secret.bytes().all(|byte| byte.is_ascii_graphic()) {
+            return Err("GATEWAY_PROXY_SECRET must be at least 32 ASCII characters without spaces");
+        }
+        self.proxy_secret = Some(secret.into());
+        Ok(self)
+    }
+
+    fn client_address(&self, peer: IpAddr, headers: &HeaderMap) -> IpAddr {
+        let trusted = self
+            .proxy_secret
+            .as_deref()
+            .zip(headers.get(PROXY_SECRET))
+            .is_some_and(|(expected, given)| same_secret(expected.as_bytes(), given.as_bytes()));
+        let reported = headers
+            .get(PROXY_CLIENT_IP)
+            .and_then(|value| value.to_str().ok()?.parse::<IpAddr>().ok());
+        match reported {
+            Some(address) if trusted => throttle_key(address),
+            _ => throttle_key(peer),
+        }
     }
 
     fn new_client(&self) -> Result<RedmineSession, ApiError> {
@@ -75,7 +104,7 @@ impl AppState {
         RedmineSession::company()
     }
 
-    async fn login_permitted(&self, address: std::net::IpAddr) -> bool {
+    async fn login_permitted(&self, address: IpAddr) -> bool {
         let now = Instant::now();
         let mut attempts = self.attempts.lock().await;
         attempts.retain(|_, item| now.duration_since(item.started) < LOGIN_WINDOW);
@@ -110,6 +139,24 @@ impl AppState {
             "{COOKIE}={id}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
         ))
         .unwrap()
+    }
+}
+
+// Compares every byte so response time does not reveal how much of a guess is right.
+fn same_secret(expected: &[u8], given: &[u8]) -> bool {
+    expected.len() == given.len()
+        && expected
+            .iter()
+            .zip(given)
+            .fold(0, |difference, (a, b)| difference | (a ^ b))
+            == 0
+}
+
+// One IPv6 customer usually owns a whole /64, so count that network as one client.
+fn throttle_key(address: IpAddr) -> IpAddr {
+    match address.to_canonical() {
+        IpAddr::V6(v6) => Ipv6Addr::from_bits(v6.to_bits() & (u128::MAX << 64)).into(),
+        v4 => v4,
     }
 }
 
@@ -205,7 +252,10 @@ async fn login(
     headers: HeaderMap,
     input: Result<Json<LoginInput>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Response, HttpError> {
-    if !state.login_permitted(address.ip()).await {
+    if !state
+        .login_permitted(state.client_address(address.ip(), &headers))
+        .await
+    {
         return Err(ApiError::new(ErrorCode::RateLimited).into());
     }
     let Json(input) = input.map_err(|_| ApiError::new(ErrorCode::InvalidInput))?;

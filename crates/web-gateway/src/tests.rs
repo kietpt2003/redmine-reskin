@@ -278,6 +278,66 @@ async fn login_throttle_is_bounded_and_scoped_to_client() {
 }
 
 #[tokio::test]
+async fn tunnel_clients_are_throttled_separately_only_with_the_proxy_secret() {
+    const SECRET: &str = "fixture-proxy-secret-0123456789abcdef";
+    let app = api_router(state().with_proxy_secret(SECRET).unwrap());
+    let login = async |ip: &str, secret: Option<&str>| {
+        let mut builder = Request::post("/api/auth/login")
+            .header(header::ORIGIN, "http://localhost:5173")
+            .header(PROXY_CLIENT_IP, ip);
+        if let Some(secret) = secret {
+            builder = builder.header(PROXY_SECRET, secret);
+        }
+        // An unreadable body stops after the throttle, before any upstream request.
+        let mut request = builder.body(Body::from("{}")).unwrap();
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 1234))));
+        app.clone().oneshot(request).await.unwrap().status()
+    };
+    for _ in 0..10 {
+        assert_eq!(
+            login("203.0.113.1", Some(SECRET)).await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(
+        login("203.0.113.1", Some(SECRET)).await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        login("203.0.113.2", Some(SECRET)).await,
+        StatusCode::BAD_REQUEST
+    );
+    // Direct callers cannot invent addresses: they all share the connection's own limit.
+    for attempt in 0..10 {
+        let secret = (attempt % 2 == 0).then_some("wrong-proxy-secret-0123456789abcdefgh");
+        assert_eq!(
+            login(&format!("198.51.100.{attempt}"), secret).await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(
+        login("198.51.100.99", None).await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        login("203.0.113.3", Some(SECRET)).await,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[test]
+fn proxy_settings_are_validated_and_ipv6_networks_grouped() {
+    assert!(state().with_proxy_secret("short").is_err());
+    assert!(state().with_proxy_secret(&" ".repeat(40)).is_err());
+    let key = |value: &str| throttle_key(value.parse().unwrap());
+    assert_eq!(key("2001:db8:1:2::1"), key("2001:db8:1:2:ffff::9"));
+    assert_ne!(key("2001:db8:1:2::1"), key("2001:db8:1:3::1"));
+    assert_eq!(key("::ffff:203.0.113.1"), key("203.0.113.1"));
+}
+
+#[tokio::test]
 async fn expired_session_is_pruned_and_unknown_cookie_ignored() {
     let state = state();
     let id = Uuid::new_v4().to_string();
