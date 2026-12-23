@@ -1,4 +1,19 @@
-import type { ApiError, AuthStatus, LoginInput } from '../../../packages/contracts/src';
+import type {
+  ApiError,
+  AuthStatus,
+  LoginInput,
+  CalendarMonth,
+  Issue,
+  IssueEditor,
+  IssueUpdate,
+  IssueSave,
+  CompletionResult,
+  TimeLogForm,
+  TimeLogInput,
+  TimeLogSave,
+  ExplorerData,
+  ExplorerQuery,
+} from '../../../packages/contracts/src';
 
 export type AuthTransport = {
   status(): Promise<AuthStatus>;
@@ -52,6 +67,13 @@ export async function openRedmine(): Promise<void> {
   else window.open('https://redmine.estuary.solutions/', '_blank', 'noopener,noreferrer');
 }
 
+/** Desktop only: the webview ignores target="_blank", so the default browser is opened natively. */
+export const openIssue = (id: number) => native<void>('open_issue', { id });
+
+export const openProject = (id: number) => native<void>('open_project', { id });
+export const openNewSubtask = (projectId: number, parentId: number) =>
+  native<void>('open_new_subtask', { projectId, parentId });
+
 export const auth: AuthTransport = isDesktop
   ? {
       status: () => native('auth_status'),
@@ -63,3 +85,67 @@ export const auth: AuthTransport = isDesktop
       login: (input) => request('login', input),
       logout: () => request('logout', {}),
     };
+
+export type CalendarTransport = {
+  month(month: string): Promise<CalendarMonth>;
+  issue(id: number): Promise<Issue>;
+  editor(id: number): Promise<IssueEditor>;
+  update(id: number, input: IssueUpdate): Promise<IssueSave>;
+  complete(id: number): Promise<CompletionResult>;
+  timeLogForm(id: number): Promise<TimeLogForm>;
+  logTime(id: number, input: TimeLogInput): Promise<TimeLogSave>;
+};
+
+async function calendarRequest<T>(
+  path: string,
+  method = 'GET',
+  input?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch(`/api/${path}`, {
+    method,
+    signal,
+    credentials: 'same-origin',
+    cache: 'no-store',
+    ...(input === undefined
+      ? {}
+      : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
+  });
+  const body: unknown = await response.json().catch(() => {
+    throw asApiError(null);
+  });
+  if (!response.ok) throw asApiError(body);
+  return body as T;
+}
+
+export const calendar: CalendarTransport = isDesktop
+  ? {
+      month: (month) => native('calendar_month', { month }),
+      issue: (id) => native('calendar_issue', { id }),
+      editor: (id) => native('calendar_issue_editor', { id }),
+      update: (id, input) => native('calendar_update_issue', { id, input }),
+      complete: (id) => native('calendar_complete_issue', { id }),
+      timeLogForm: (id) => native('calendar_time_log_form', { id }),
+      logTime: (id, input) => native('calendar_log_time', { id, input }),
+    }
+  : {
+      month: (month) => calendarRequest(`calendar?month=${encodeURIComponent(month)}`),
+      issue: (id) => calendarRequest(`issues/${id}`),
+      editor: (id) => calendarRequest(`issues/${id}/editor`),
+      update: (id, input) => calendarRequest(`issues/${id}`, 'PATCH', input),
+      complete: (id) => calendarRequest(`issues/${id}/complete`, 'POST', {}),
+      timeLogForm: (id) => calendarRequest(`issues/${id}/time-log`),
+      logTime: (id, input) => calendarRequest(`issues/${id}/time-log`, 'POST', input),
+    };
+
+/** Aborting stops the web request; on desktop a newer load replaces the running one. */
+export function loadExplorer(query: ExplorerQuery, signal: AbortSignal): Promise<ExplorerData> {
+  if (isDesktop) return native('explorer_load', { query });
+  const params = new URLSearchParams({
+    onlyMine: String(query.onlyMine),
+    includeInactive: String(query.includeInactive),
+  });
+  if (query.createdSince) params.set('createdSince', query.createdSince);
+  if (query.projectIds) params.set('projectIds', query.projectIds.join(','));
+  return calendarRequest(`projects/explorer?${params}`, 'GET', undefined, signal);
+}

@@ -1,3 +1,7 @@
+mod calendar;
+pub use calendar::*;
+mod projects;
+pub use projects::*;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -40,6 +44,8 @@ pub enum ErrorCode {
     UnexpectedResponse,
     RateLimited,
     InvalidOrigin,
+    ValidationFailed,
+    Conflict,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, TS)]
@@ -51,6 +57,12 @@ pub struct ApiError {
 impl ApiError {
     pub fn new(code: ErrorCode) -> Self {
         let message = match code {
+            ErrorCode::ValidationFailed => {
+                "Không lưu được issue. Kiểm tra các trường bắt buộc và workflow."
+            }
+            ErrorCode::Conflict => {
+                "Issue đã được người khác thay đổi. Mở lại để tải dữ liệu mới nhất."
+            }
             ErrorCode::InvalidInput => "Vui lòng nhập tên đăng nhập và mật khẩu hợp lệ.",
             ErrorCode::InvalidCredentials => "Tên đăng nhập hoặc mật khẩu Redmine không đúng.",
             ErrorCode::SessionExpired => "Phiên Redmine đã hết hạn. Vui lòng đăng nhập lại.",

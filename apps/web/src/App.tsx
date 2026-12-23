@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import type { ApiError, AuthStatus } from '../../../packages/contracts/src';
 import { asApiError, auth, isDesktop, openRedmine } from './transport';
 import { Icon } from './Icon';
+import { Calendar } from './calendar/Calendar';
+import { ProjectExplorer } from './projects/ProjectExplorer';
 
 const REDMINE_URL = 'https://redmine.estuary.solutions/';
 
@@ -48,6 +50,13 @@ export function App() {
   const [showPassword, setShowPassword] = useState(false);
   const operation = useRef(false);
   const usernameRef = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<'overview' | 'calendar' | 'projects'>('overview');
+  const [calendarBusy, setCalendarBusy] = useState(false);
+  const calendarExpired = useCallback((problem: ApiError) => {
+    setError(problem);
+    setSession(null);
+    setCalendarBusy(false);
+  }, []);
   const profile = session?.profile;
 
   useEffect(() => {
@@ -123,14 +132,33 @@ export function App() {
           </a>
           <p className="nav-caption">KHÔNG GIAN LÀM VIỆC</p>
           <nav aria-label="Điều hướng">
-            <a href="/" className="nav-item selected">
+            <button
+              type="button"
+              disabled={calendarBusy}
+              onClick={() => setTab('overview')}
+              className={`nav-item ${tab === 'overview' ? 'selected' : ''}`}
+            >
               <Icon name="overview" />
               Tổng quan
-            </a>
-            <span className="nav-item unavailable">
+            </button>
+            <button
+              type="button"
+              disabled={calendarBusy}
+              onClick={() => setTab('calendar')}
+              className={`nav-item ${tab === 'calendar' ? 'selected' : ''}`}
+            >
+              <Icon name="calendar" />
+              Calendar
+            </button>
+            <button
+              type="button"
+              disabled={calendarBusy}
+              onClick={() => setTab('projects')}
+              className={`nav-item ${tab === 'projects' ? 'selected' : ''}`}
+            >
               <Icon name="folder" />
-              Dự án<small>Sắp có</small>
-            </span>
+              Dự án
+            </button>
             <span className="nav-item unavailable">
               <Icon name="tasks" />
               Công việc<small>Sắp có</small>
@@ -150,7 +178,7 @@ export function App() {
         </aside>
         <div className="workspace-content">
           <header className="workspace-header">
-            <span>Tổng quan</span>
+            <span>{{ overview: 'Tổng quan', calendar: 'Calendar', projects: 'Dự án' }[tab]}</span>
             <div className="user-chip">
               <span className="avatar">{profile.displayName.slice(0, 1).toUpperCase()}</span>
               <span>
@@ -159,77 +187,83 @@ export function App() {
               </span>
             </div>
           </header>
-          <main className="dashboard">
-            <span className="eyebrow">KHỞI ĐẦU MỚI, CÔNG VIỆC QUEN THUỘC</span>
-            <h1>Xin chào, {profile.displayName}.</h1>
-            <p className="muted">Không gian làm việc của bạn đã kết nối với Redmine Estuary.</p>
-            {error && (
-              <div className="alert" role="alert">
-                {error.message}
-              </div>
-            )}
-            <section className="account-card" aria-labelledby="account-title">
-              <div className="account-card-top">
-                <div>
-                  <span className="status-badge">
-                    <span className="connection-dot" />
-                    Đã đăng nhập
+          {tab === 'calendar' ? (
+            <Calendar onExpired={calendarExpired} onBusy={setCalendarBusy} />
+          ) : tab === 'projects' ? (
+            <ProjectExplorer key={profile.id} userId={profile.id} onExpired={calendarExpired} />
+          ) : (
+            <main className="dashboard">
+              <span className="eyebrow">KHỞI ĐẦU MỚI, CÔNG VIỆC QUEN THUỘC</span>
+              <h1>Xin chào, {profile.displayName}.</h1>
+              <p className="muted">Không gian làm việc của bạn đã kết nối với Redmine Estuary.</p>
+              {error && (
+                <div className="alert" role="alert">
+                  {error.message}
+                </div>
+              )}
+              <section className="account-card" aria-labelledby="account-title">
+                <div className="account-card-top">
+                  <div>
+                    <span className="status-badge">
+                      <span className="connection-dot" />
+                      Đã đăng nhập
+                    </span>
+                    <h2 id="account-title">Tài khoản Redmine</h2>
+                  </div>
+                  <span className="account-icon" aria-hidden="true">
+                    <Icon name="shield" />
                   </span>
-                  <h2 id="account-title">Tài khoản Redmine</h2>
                 </div>
-                <span className="account-icon" aria-hidden="true">
-                  <Icon name="shield" />
-                </span>
+                <dl>
+                  <div>
+                    <dt>Tên đăng nhập</dt>
+                    <dd>{profile.login}</dd>
+                  </div>
+                  <div>
+                    <dt>Mã tài khoản</dt>
+                    <dd>#{profile.id}</dd>
+                  </div>
+                  <div>
+                    <dt>Máy chủ</dt>
+                    <dd>redmine.estuary.solutions</dd>
+                  </div>
+                  <div>
+                    <dt>Ứng dụng</dt>
+                    <dd>{isDesktop ? 'Desktop' : 'Web'} · v0.1.0</dd>
+                  </div>
+                </dl>
+                <div className="card-actions">
+                  <button
+                    className="button secondary"
+                    disabled={busy}
+                    onClick={() => void perform(() => auth.status())}
+                  >
+                    {busy ? <span className="spinner" /> : <Icon name="refresh" />}
+                    {busy ? 'Đang xử lý…' : 'Kiểm tra kết nối'}
+                  </button>
+                  <button
+                    className="text-button"
+                    disabled={busy}
+                    onClick={() => void perform(() => auth.logout())}
+                  >
+                    <Icon name="logout" />
+                    Đăng xuất
+                  </button>
+                </div>
+              </section>
+              <div className="next-section">
+                <span className="section-index">TIẾP THEO</span>
+                <h2>Một nơi cho mọi công việc.</h2>
+                <p className="muted">
+                  Dự án, công việc và lịch làm việc sẽ được bổ sung ở giai đoạn tiếp theo. Bạn có
+                  thể tiếp tục làm việc trên Redmine hiện tại.
+                </p>
+                <ExternalLink className="inline-link">
+                  Đến Redmine công ty <Icon name="arrowUpRight" />
+                </ExternalLink>
               </div>
-              <dl>
-                <div>
-                  <dt>Tên đăng nhập</dt>
-                  <dd>{profile.login}</dd>
-                </div>
-                <div>
-                  <dt>Mã tài khoản</dt>
-                  <dd>#{profile.id}</dd>
-                </div>
-                <div>
-                  <dt>Máy chủ</dt>
-                  <dd>redmine.estuary.solutions</dd>
-                </div>
-                <div>
-                  <dt>Ứng dụng</dt>
-                  <dd>{isDesktop ? 'Desktop' : 'Web'} · v0.1.0</dd>
-                </div>
-              </dl>
-              <div className="card-actions">
-                <button
-                  className="button secondary"
-                  disabled={busy}
-                  onClick={() => void perform(() => auth.status())}
-                >
-                  {busy ? <span className="spinner" /> : <Icon name="refresh" />}
-                  {busy ? 'Đang xử lý…' : 'Kiểm tra kết nối'}
-                </button>
-                <button
-                  className="text-button"
-                  disabled={busy}
-                  onClick={() => void perform(() => auth.logout())}
-                >
-                  <Icon name="logout" />
-                  Đăng xuất
-                </button>
-              </div>
-            </section>
-            <div className="next-section">
-              <span className="section-index">TIẾP THEO</span>
-              <h2>Một nơi cho mọi công việc.</h2>
-              <p className="muted">
-                Dự án, công việc và lịch làm việc sẽ được bổ sung ở giai đoạn tiếp theo. Bạn có thể
-                tiếp tục làm việc trên Redmine hiện tại.
-              </p>
-              <ExternalLink className="inline-link">
-                Đến Redmine công ty <Icon name="arrowUpRight" />
-              </ExternalLink>
-            </div>
-          </main>
+            </main>
+          )}
           <footer className="workspace-footer">
             ESTUARY WORKSPACE<span>Phiên được giữ trong ứng dụng; mật khẩu không được lưu.</span>
           </footer>

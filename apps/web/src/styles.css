@@ -428,7 +428,10 @@ input#username {
   padding: 33px 23px 22px;
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
 }
 .sidebar .brand {
   font-size: 25px;
