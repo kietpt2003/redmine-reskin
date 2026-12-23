@@ -9,6 +9,7 @@ use axum::{
 use redmine_client::RedmineSession;
 use redmine_core::{ApiError, AuthStatus, ErrorCode, LoginInput, REDMINE_URL, validate_login};
 use redmine_core::{CalendarMonth, CompletionResult, Issue, IssueEditor, IssueSave, IssueUpdate};
+use redmine_core::{ExplorerData, ExplorerQuery, business_error};
 use redmine_core::{TimeLogForm, TimeLogInput, TimeLogSave};
 use std::{
     collections::HashMap,
@@ -158,6 +159,7 @@ pub fn api_router(state: AppState) -> Router {
             "/api/issues/{id}/time-log",
             get(time_log_form).post(log_time),
         )
+        .route("/api/projects/explorer", get(explorer))
         .layer(DefaultBodyLimit::max(128 * 1024))
         .layer(middleware::from_fn_with_state(state.clone(), protect_api))
         .with_state(state)
@@ -380,6 +382,46 @@ async fn log_time(
         .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
     let Json(input) = input.map_err(|_| ApiError::new(ErrorCode::InvalidInput))?;
     session_result(&state, &headers, client.log_time(id, &input).await).await
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExplorerParams {
+    #[serde(default)]
+    only_mine: bool,
+    #[serde(default)]
+    include_inactive: bool,
+    created_since: Option<String>,
+    /// Comma-separated; an empty value selects no projects.
+    project_ids: Option<String>,
+}
+
+async fn explorer(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(params): Query<ExplorerParams>,
+) -> Result<Json<ExplorerData>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    let project_ids = params
+        .project_ids
+        .map(|ids| {
+            ids.split(',')
+                .filter(|id| !id.is_empty())
+                .map(str::parse)
+                .collect::<Result<Vec<u32>, _>>()
+        })
+        .transpose()
+        .map_err(|_| business_error(ErrorCode::InvalidInput, "Danh sách dự án không hợp lệ."))?;
+    let query = ExplorerQuery {
+        only_mine: params.only_mine,
+        include_inactive: params.include_inactive,
+        created_since: params.created_since,
+        project_ids,
+    };
+    session_result(&state, &headers, client.explorer(&query).await).await
 }
 
 fn session_id(headers: &HeaderMap) -> Option<&str> {

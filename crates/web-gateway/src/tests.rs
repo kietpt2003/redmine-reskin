@@ -313,6 +313,7 @@ async fn calendar_routes_require_session_and_mutations_require_exact_origin() {
         "/api/issues/11",
         "/api/issues/11/editor",
         "/api/issues/11/time-log",
+        "/api/projects/explorer?onlyMine=true&projectIds=1,2",
     ] {
         let response = app
             .clone()
