@@ -355,7 +355,9 @@ test('every native command is declared in the Tauri manifest and permissions', (
     readFileSync(new URL(`../../apps/desktop/src-tauri/${path}`, import.meta.url), 'utf8');
   const commands = [...read('src/lib.rs').matchAll(/#\[tauri::command\]\s+(?:async )?fn (\w+)/g)];
   expect(commands.length).toBeGreaterThan(0);
-  const granted = read('permissions/auth.toml') + read('permissions/calendar.toml');
+  const granted = ['auth', 'calendar', 'projects']
+    .map((name) => read(`permissions/${name}.toml`))
+    .join('');
   for (const [, command] of commands) {
     expect(read('build.rs')).toContain(`"${command}"`);
     expect(granted).toContain(`"${command}"`);
@@ -406,9 +408,9 @@ test('desktop Calendar dispatches native commands and never calls HTTP', async (
   );
   await expect(page.locator('[data-entry="1"]')).toContainText('Progress: 100%');
   await page.locator('[data-entry="1"]').getByRole('link').click();
-  expect(
-    await page.evaluate(() => (window as unknown as Record<string, unknown>).openedIssue),
-  ).toEqual({ id: 11 });
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as Record<string, unknown>).openedIssue))
+    .toEqual({ id: 11 });
   expect(popups).toBe(0);
   expect(httpCalls).toBe(0);
 });
