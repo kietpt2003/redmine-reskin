@@ -20,5 +20,5 @@ Reviewer: chưa có.
 ## Giới hạn và bước tiếp theo
 
 - Chưa đọc cây dự án từ Redmine thật, chưa chạy app desktop thật.
-- **Tích hợp DEPLOY-01:** `deploy/cloudflare/worker.mjs` ngắt `/api` sau 30 giây, còn explorer có thể mất tới khoảng 80 giây khi phạm vi rộng. Cần thống nhất thời gian chờ khi merge hai nhánh.
+- **Tích hợp DEPLOY-01:** đã thống nhất khi gộp: explorer dừng ở 80 giây, Worker chờ 100 giây. Xem [bàn giao](DEPLOY-01-claude.md).
 - "+ Subtask" mở form Redmine gốc. Chưa có form tạo issue trong app và kéo thả Quick Drafts như my-only-tool; hai phần này thuộc tab Task Creation.

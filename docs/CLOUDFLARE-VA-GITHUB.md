@@ -1,12 +1,10 @@
 # Deploy Cloudflare Pages + Tunnel và build app bằng GitHub Actions
 
-Cấu hình được chuẩn bị trên branch `task/DEPLOY-01-cloudflare-github`, worktree:
+Cấu hình nằm trên branch `task/DEPLOY-01-cloudflare-github` (đã gộp Calendar và Dự án từ `main`). Các lệnh bên dưới chạy tại thư mục gốc của dự án:
 
 ```sh
-cd /Volumes/KINGSTON/SOURCE/redmine-reskin/.worktrees/cloudflare-release
+cd /Volumes/KINGSTON/SOURCE/redmine-reskin
 ```
-
-Worktree gốc `feature/Weekly_Calendar` vẫn dành cho Claude. Nhánh deploy bắt đầu từ commit `f5e4b97`, **không mang theo các thay đổi chưa commit của Calendar/Claude**. Các bước bên dưới chạy tại worktree deploy. Sau khi hai luồng được review/commit, tích hợp nhánh theo coordinator; không copy đè UI/Rust hoặc checkout nhánh trong thư mục Claude đang dùng.
 
 ## 1. Mô hình chạy
 
@@ -49,7 +47,10 @@ CF_PAGES_BRANCH=main
 PUBLIC_ORIGIN=https://ten-project-cua-ban.pages.dev
 GATEWAY_ORIGIN=https://url-tunnel-se-duoc-cap.trycloudflare.com
 GATEWAY_BIND=127.0.0.1:8788
+GATEWAY_PROXY_SECRET=
 ```
+
+`GATEWAY_PROXY_SECRET` là chuỗi ngẫu nhiên từ 32 ký tự, tạo bằng `openssl rand -hex 32` rồi dán vào file. Gateway và Pages phải dùng **cùng một giá trị**. Qua Tunnel, mọi người đều đến gateway từ một địa chỉ; Worker dùng mã này để báo IP thật, nhờ đó giới hạn 10 lần đăng nhập mỗi phút tính riêng cho từng IP. Thiếu mã thì `serve:cloudflare` và `cloudflare:configure` dừng và báo lỗi (trừ khi chạy local bằng HTTP). Đổi mã thì khởi động lại gateway, chạy lại `cloudflare:configure` và `deploy:pages`.
 
 `PUBLIC_ORIGIN` là **URL web Pages**, không phải URL Tunnel. `GATEWAY_ORIGIN` là **URL HTTPS của Tunnel**. Không thêm dấu `/` cuối, path, query hoặc credential vào hai origin này.
 
@@ -79,7 +80,7 @@ npm run cloudflare:project
 ### Bước 2 — Terminal A: chạy backend riêng
 
 ```sh
-cd /Volumes/KINGSTON/SOURCE/redmine-reskin/.worktrees/cloudflare-release
+cd /Volumes/KINGSTON/SOURCE/redmine-reskin
 npm run serve:cloudflare
 ```
 
@@ -94,7 +95,7 @@ curl --noproxy '*' http://127.0.0.1:8788/api/health
 ### Bước 3 — Terminal B: mở Quick Tunnel
 
 ```sh
-cd /Volumes/KINGSTON/SOURCE/redmine-reskin/.worktrees/cloudflare-release
+cd /Volumes/KINGSTON/SOURCE/redmine-reskin
 npm run tunnel:quick
 ```
 
@@ -109,12 +110,12 @@ Lấy URL `https://....trycloudflare.com` được in trong terminal và điền
 ### Bước 4 — Terminal C: cấu hình runtime và deploy web
 
 ```sh
-cd /Volumes/KINGSTON/SOURCE/redmine-reskin/.worktrees/cloudflare-release
+cd /Volumes/KINGSTON/SOURCE/redmine-reskin
 npm run cloudflare:configure
 npm run deploy:pages
 ```
 
-- `cloudflare:configure` gửi đúng hai giá trị `PUBLIC_ORIGIN`/`GATEWAY_ORIGIN` vào Pages bằng `wrangler pages secret bulk`. Không đưa chúng vào JavaScript frontend.
+- `cloudflare:configure` gửi ba giá trị `PUBLIC_ORIGIN`/`GATEWAY_ORIGIN`/`GATEWAY_PROXY_SECRET` vào Pages bằng `wrangler pages secret bulk`. Không đưa chúng vào JavaScript frontend.
 - `deploy:pages` build UI, thêm Worker `/api`, `_routes.json` và `_headers`, rồi upload lên project/branch đã chọn.
 - Script đọc root `wrangler.json`. `--project-name` dùng slug trong file local, không bắt bạn sửa source cho từng tài khoản.
 - Đây là Direct Upload. Mô hình này không yêu cầu Git integration của Pages.
@@ -218,6 +219,8 @@ Thêm Environment variables:
 | `PUBLIC_ORIGIN`    | `https://ten-project-cua-ban.pages.dev`          |
 | `GATEWAY_ORIGIN`   | URL HTTPS của Quick/Named Tunnel đang hoạt động  |
 
+Thêm secret `GATEWAY_PROXY_SECRET` có cùng giá trị với file `.env.cloudflare.local` trên máy backend.
+
 Không cần lưu `TUNNEL_TOKEN` trên GitHub: connector chạy ở máy backend. Chỉ cập nhật GitHub `GATEWAY_ORIGIN` khi Quick Tunnel đổi URL; file local không tự cập nhật GitHub variables.
 
 Tạo Pages project một lần trước bằng CLI/dashboard. Khi workflow đã có trên default branch của repository, vào **Actions → Deploy Cloudflare Pages → Run workflow** và chọn ref muốn deploy. Workflow kiểm tra deploy tests/style, build Pages và upload bằng Wrangler đã pin.
@@ -256,8 +259,6 @@ git branch --show-current
 git push -u origin task/DEPLOY-01-cloudflare-github
 ```
 
-Không chạy lệnh checkout/stash/reset trong thư mục gốc của Claude. Phiên cấu hình hiện tại chưa tự commit, push hay mở workflow từ xa.
-
 Sau khi workflow khả dụng trên default branch, chạy thủ công bằng GitHub CLI:
 
 ```sh
@@ -280,6 +281,8 @@ Thay `RUN_ID` bằng số thực tế. macOS dùng ad-hoc signing (`-`) để đ
 - Quick Tunnel miễn phí để thử nghiệm, không có uptime guarantee, URL đổi mỗi lần chạy; giới hạn 200 request đồng thời và không hỗ trợ SSE. Mô hình API hiện tại không dùng SSE.
 - Pages Functions `/api/*` tiêu thụ quota Workers của account; static assets và Functions có giới hạn khác nhau. Chọn Free plan và theo dõi dashboard; không có cấu hình tự nâng sang gói trả phí.
 - GitHub standard hosted runners miễn phí cho public repository; private repository dùng quota/phí theo account. Pipeline ba OS/kiến trúc có thể dùng đáng kể số phút build. Kiểm tra visibility/quota trước khi bật build thường xuyên.
+- Worker chờ gateway tối đa 100 giây (Cloudflare tự ngắt ở 125 giây); tab Dự án dừng ở 80 giây và báo thu hẹp bộ lọc.
+- Giới hạn đăng nhập tính theo IP công khai: người dùng chung một mạng văn phòng vẫn chung mức 10 lần mỗi phút.
 - Máy backend ngủ/tắt mạng, gateway dừng hoặc Tunnel dừng sẽ khiến login/API lỗi dù static web vẫn còn online.
 - Web vẫn dùng xác thực Redmine, session/CSRF và quyền upstream. Cấu hình deploy không tự đăng nhập bằng credential lưu sẵn.
 
@@ -311,11 +314,11 @@ Các plan cần project/origin hợp lệ từ file local. Dry-run không in tok
 | Pages API 503                                           | Có đủ `PUBLIC_ORIGIN`/`GATEWAY_ORIGIN` đã configure chưa, có mở đúng canonical domain không?                                                        |
 | API 502 / Tunnel lỗi                                    | Máy backend/Tunnel có đang chạy không, service URL/port có đúng 8788 không? Worker đổi trang HTML lỗi của tunnel thành lỗi JSON cho UI.             |
 | INVALID_ORIGIN khi login                                | `PUBLIC_ORIGIN` của Rust, Pages runtime và URL thanh địa chỉ phải trùng. Không dùng URL deployment hash.                                            |
-| Wrangler cần Node mới                                   | Dùng Node >=22.19.0 rồi `npm ci` lại tại worktree deploy.                                                                                           |
+| Wrangler cần Node mới                                   | Dùng Node >=22.19.0 rồi `npm ci` lại tại thư mục dự án.                                                                                           |
 | Port 8788/8790 bị chiếm                                 | Kiểm tra `lsof -nP -iTCP:8788 -sTCP:LISTEN` hoặc port 8790; chỉ dừng tiến trình của phiên deploy này.                                               |
 | Quick Tunnel không mở được khi đã có config cloudflared | Kiểm tra cấu hình global `~/.cloudflared` theo tài liệu; không xóa credential/config của tunnel khác.                                               |
 | GitHub chưa thấy workflow                               | Workflow dispatch phải tồn tại trên default branch. Build desktop lần đầu có thể kích hoạt bằng push nhánh deploy đã commit.                        |
-| Artifact chỉ có màn hình login cũ                       | Nhánh deploy dựa trên commit đã có, không chứa Calendar/Claude WIP. Tích hợp các nhánh đã commit/review trước khi build artifact cần tính năng mới. |
+| Báo đăng nhập quá nhiều lần dù mới thử               | Kiểm tra `GATEWAY_PROXY_SECRET` ở gateway và Pages có trùng nhau không; nếu khác, mọi người bị tính chung một mức. |
 
 ## 10. Nguồn và mức kiểm chứng
 

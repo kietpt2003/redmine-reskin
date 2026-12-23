@@ -11,3 +11,9 @@ Scripts Cloudflare tự đọc .env.cloudflare.local, mặc định gateway127.0
 Wrangler4.177.0 yêu cầu Node>=22.19.0, vì vậy chỉ nhánh này cập nhật engine và lock. GitHub Actions pin action SHAs; chỉ contents:read và upload artifact, không release. Builds dựa vào pinned Rust toolchain; macOS ad-hoc signing qua config merge riêng trong deploy/, Windows unsigned. Artifact ghi checksum/commit/build ID/target/profile. Deploy Pages là manual qua environment cloudflare-pages.
 
 Hướng dẫn [Cloudflare và GitHub](../CLOUDFLARE-VA-GITHUB.md) có nguồn tham khảo cập nhật và giới hạn free. Sau khi Claude hoàn tất, tích hợp thay đổi deployment theo scope; không thay toàn bộ package.json/checklist/README bằng bản từ base cũ.
+
+## Bổ sung khi gộp main (Claude Code, 2026-12-23)
+
+- **Thời gian chờ:** Worker chờ 100 giây cho mọi `/api`. Explorer dừng cứng ở 80 giây tính tổng (trước đây chỉ kiểm tra trước mỗi trang nên có thể vượt). Cả hai nhỏ hơn 125 giây của [Cloudflare Proxy Read Timeout](https://developers.cloudflare.com/fundamentals/reference/connection-limits/). Đổi một số thì xem lại các số còn lại.
+- **Giới hạn đăng nhập:** gateway chỉ thấy địa chỉ của cloudflared, còn `CF-Connecting-IP` bị thay khi Worker gọi sang zone khác. Worker gửi `X-Reskin-Client-IP` kèm `X-Reskin-Proxy-Secret`, chỉ ở `/api/auth/login`. Gateway chỉ tin IP khi mã khớp `GATEWAY_PROXY_SECRET`; sai hoặc thiếu thì tính theo địa chỉ kết nối, vì URL Tunnel công khai và ai cũng gửi được header. IPv6 tính theo /64.
+- Script bắt buộc có mã khi chạy public để không âm thầm quay lại tình trạng dùng chung giới hạn. Mã đi qua env/stdin, không nằm trong args hoặc dry-run.
