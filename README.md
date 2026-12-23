@@ -8,6 +8,10 @@ Hướng dẫn đầy đủ cho server, web, desktop debug, build và xử lý l
 
 Hướng dẫn deploy và CI: [Cloudflare Pages/Tunnel + GitHub desktop builds](docs/CLOUDFLARE-VA-GITHUB.md).
 
+## Web online không cần server local
+
+Backend web đã có bản Cloudflare Worker với SQLite Durable Objects, nối Pages bằng service binding. Xem [hướng dẫn Worker](docs/CLOUDFLARE-WORKER.md) để deploy backend trước Pages. Không cần Tunnel, GATEWAY_ORIGIN hoặc domain riêng; desktop Rust giữ nguyên. Cấu hình đang kiểm chứng local/fixture, chưa deploy hoặc login production trong WORKER-01.
+
 ## Chạy web
 
 Cần Node.js >= 22.19, npm >= 10 và Rust theo `rust-toolchain.toml`. Chạy ở thư mục gốc:

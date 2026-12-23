@@ -17,6 +17,8 @@ on:
       - 'scripts/**'
       - 'deploy/**'
       - 'tests/deployment/**'
+      - 'tests/worker/**'
+      - 'wrangler*.json'
       - 'Cargo.*'
       - 'rust-toolchain.toml'
       - 'package*.json'
@@ -29,6 +31,8 @@ on:
       - 'scripts/**'
       - 'deploy/**'
       - 'tests/deployment/**'
+      - 'tests/worker/**'
+      - 'wrangler*.json'
       - 'Cargo.*'
       - 'rust-toolchain.toml'
       - 'package*.json'
@@ -60,6 +64,7 @@ jobs:
       - run: npm ci
       - run: rustup show
       - run: npm run check:deploy
+      - run: npm run check:worker
       - run: npm run check:contracts
       - run: cargo test --locked
       - run: npm run test:pages

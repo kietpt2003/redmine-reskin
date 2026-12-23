@@ -2,5 +2,11 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "redmine-reskin",
   "pages_build_output_dir": "./apps/web/dist",
-  "compatibility_date": "2026-12-23"
+  "compatibility_date": "2026-12-23",
+  "services": [
+    {
+      "binding": "REDMINE_BACKEND",
+      "service": "redmine-reskin-api"
+    }
+  ]
 }

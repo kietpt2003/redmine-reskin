@@ -39,14 +39,25 @@
     "tunnel:run": "node scripts/cloudflare.mjs tunnel",
     "test:deploy": "node --test tests/deployment/*.test.mjs",
     "check:deploy": "npm run test:deploy && prettier --check deploy scripts/cloudflare.mjs scripts/prepare-pages.mjs scripts/collect-desktop-artifacts.mjs tests/deployment .github/workflows wrangler.json",
-    "test:pages": "npm run build:pages && node tests/deployment/pages-runtime.smoke.mjs"
+    "test:pages": "npm run test:worker:runtime",
+    "worker:check": "tsc --noEmit -p apps/worker/tsconfig.json",
+    "worker:build": "npm run worker:check && node scripts/worker.mjs build",
+    "worker:dev": "node scripts/worker.mjs dev",
+    "worker:deploy": "npm run worker:check && node scripts/worker.mjs deploy",
+    "deploy:cloudflare": "npm run worker:deploy && npm run deploy:pages",
+    "test:worker": "node --experimental-strip-types --test tests/worker/*.test.mjs",
+    "test:worker:runtime": "npm run build:pages && node tests/worker/runtime.smoke.mjs",
+    "check:worker": "npm run worker:check && npm run test:worker && prettier --check apps/worker scripts/worker.mjs tests/worker wrangler.worker.json"
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0",
+    "parse5": "8.1.1",
     "react": "19.2.6",
-    "react-dom": "19.2.6"
+    "react-dom": "19.2.6",
+    "tough-cookie": "6.1.1"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
     "@playwright/test": "1.66.1",
     "@tauri-apps/cli": "2.13.1",
     "@types/node": "22.20.8",

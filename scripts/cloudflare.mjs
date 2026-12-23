@@ -159,6 +159,10 @@ export async function main(args = process.argv.slice(2)) {
       `${args[0]} Pages project: ${projectName(process.env)} (${process.env.CF_PAGES_BRANCH || 'main'}).`,
     );
   }
+  await runTask(task);
+}
+
+export async function runTask(task) {
   const child = spawn(task.binary, task.args, {
     cwd: root,
     detached: process.platform !== 'win32',

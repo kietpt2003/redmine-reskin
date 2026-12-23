@@ -262,3 +262,45 @@ test('command plans isolate gateway port, keep Tunnel tokens out of arguments an
   const deploy = plan('deploy', { CF_PAGES_PROJECT: 'demo', CF_PAGES_BRANCH: 'main' });
   assert.deepEqual(deploy.args.slice(-4), ['--project-name', 'demo', '--branch', 'main']);
 });
+
+test('Pages prefers private Worker service binding without any Tunnel origins or secrets', async () => {
+  let requests = 0;
+  const response = await worker.fetch(request('/api/auth/me'), {
+    REDMINE_BACKEND: {
+      fetch: async (incoming) => {
+        requests++;
+        assert.equal(incoming.url, 'https://demo.pages.dev/api/auth/me');
+        return Response.json({ profile: null, redmineUrl: 'https://redmine.estuary.solutions/' });
+      },
+    },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(requests, 1);
+});
+
+test('private binding forwards edge client IP and overwrites a browser-supplied forwarding header', async () => {
+  await worker.fetch(
+    request('/api/auth/me', {
+      headers: { 'CF-Connecting-IP': '203.0.113.7', 'X-Reskin-Client-IP': '198.51.100.9' },
+    }),
+    {
+      REDMINE_BACKEND: {
+        fetch: async (incoming) => {
+          assert.equal(incoming.headers.get('X-Reskin-Client-IP'), '203.0.113.7');
+          return Response.json({ profile: null });
+        },
+      },
+    },
+  );
+  await worker.fetch(
+    request('/api/auth/me', { headers: { 'X-Reskin-Client-IP': '198.51.100.9' } }),
+    {
+      REDMINE_BACKEND: {
+        fetch: async (incoming) => {
+          assert.equal(incoming.headers.get('X-Reskin-Client-IP'), null);
+          return Response.json({ profile: null });
+        },
+      },
+    },
+  );
+});

@@ -61,3 +61,7 @@ Tham khảo chính thức: [Tauri distribution](https://v2.tauri.app/distribute/
 ## DEPLOY-01 — Cloudflare/GitHub (cấu hình, chưa live)
 
 Pages phục vụ UI và advanced-mode Worker proxy /api cùng origin qua Tunnel tới gateway Rust riêng trên 127.0.0.1:8788. Desktop vẫn gọi native Rust. [DEPLOY-01](decisions/DEPLOY-01.md) mô tả config/credentials/origin và [hướng dẫn](CLOUDFLARE-VA-GITHUB.md) có lệnh vận hành. GitHub Actions cấu hình build debug/release DMG arm64/Intel và NSIS x64 với manifest/checksum, chưa chạy runners thực. Không đồng nghĩa WEB-01/CI-01/REL-01 đã DONE.
+
+## WORKER-01 — Web serverless theo yêu cầu chủ dự án
+
+Web online dùng Pages → service binding REDMINE_BACKEND → TypeScript Worker → Redmine. SQLite Durable Objects giữ phiên riêng tối đa8h (cookie/API key, không password), có alarm/expiry/logout; không cần gateway local, Tunnel hoặc domain riêng. Đây là ngoại lệ edge backend TypeScript được chủ dự án yêu cầu; các contract vẫn sinh từ Rust và desktop/native/local Axum giữ nguyên. [Decision](decisions/WORKER-01.md) mô tả API parity, bảo vệ origin/CSRF/cookie, storage retention và giới hạn Free. [Hướng dẫn](CLOUDFLARE-WORKER.md) có thứ tự deploy Worker trước Pages. Chưa đánh dấu live DONE từ fixture/local smoke.
