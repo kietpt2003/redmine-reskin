@@ -304,3 +304,91 @@ fn public_origin_is_exact_and_https_outside_localhost() {
     assert!(AppState::new("https://company.invalid/app".into()).is_err());
     assert!(AppState::new("https://company.invalid".into()).is_ok());
 }
+
+#[tokio::test]
+async fn calendar_routes_require_session_and_mutations_require_exact_origin() {
+    let app = api_router(state());
+    for path in [
+        "/api/calendar?month=2026-12",
+        "/api/issues/11",
+        "/api/issues/11/editor",
+        "/api/issues/11/time-log",
+    ] {
+        let response = app
+            .clone()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    }
+    for (method, path) in [
+        (Method::POST, "/api/issues/11/complete"),
+        (Method::POST, "/api/issues/11/time-log"),
+        (Method::PATCH, "/api/issues/11"),
+    ] {
+        for origin in [None, Some("http://untrusted.invalid")] {
+            let mut request = Request::builder().method(method.clone()).uri(path);
+            if let Some(origin) = origin {
+                request = request.header(header::ORIGIN, origin);
+            }
+            let response = app
+                .clone()
+                .oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header(header::ORIGIN, "http://localhost:5173")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn calendar_business_errors_preserve_session_but_expiry_removes_it() {
+    let state = state();
+    let id = Uuid::new_v4().to_string();
+    state.sessions.lock().await.insert(
+        id.clone(),
+        StoredSession {
+            client: Arc::new(state.new_client().unwrap()),
+            expires_at: Instant::now() + SESSION_TTL,
+        },
+    );
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, format!("{COOKIE}={id}").parse().unwrap());
+    for (code, status) in [
+        (
+            ErrorCode::ValidationFailed,
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (ErrorCode::Conflict, StatusCode::CONFLICT),
+        (ErrorCode::PermissionDenied, StatusCode::FORBIDDEN),
+    ] {
+        let response = session_result::<Issue>(&state, &headers, Err(ApiError::new(code)))
+            .await
+            .err()
+            .unwrap()
+            .into_response();
+        assert_eq!(response.status(), status);
+        assert!(state.session(&headers).await.is_some());
+    }
+    let _ = session_result::<Issue>(
+        &state,
+        &headers,
+        Err(ApiError::new(ErrorCode::SessionExpired)),
+    )
+    .await;
+    assert!(state.session(&headers).await.is_none());
+}
