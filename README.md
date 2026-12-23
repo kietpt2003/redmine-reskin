@@ -4,9 +4,11 @@ Giao diện Redmine công ty bằng Rust + TypeScript, dùng chung cho web và T
 
 Bản cơ bản `0.1.0` có đăng nhập bằng tài khoản Redmine, xác minh tài khoản, giữ phiên, kiểm tra kết nối và đăng xuất. Các màn hình dự án/công việc chưa triển khai. Redmine công ty cố định tại https://redmine.estuary.solutions/.
 
+Hướng dẫn deploy và CI: [Cloudflare Pages/Tunnel + GitHub desktop builds](docs/CLOUDFLARE-VA-GITHUB.md). Cấu hình này nằm trong branch/worktree deploy riêng, chưa chứa Calendar WIP.
+
 ## Chạy web
 
-Cần Node.js >= 22.12, npm >= 10 và Rust theo `rust-toolchain.toml`. Chạy ở thư mục gốc:
+Cần Node.js >= 22.19, npm >= 10 và Rust theo `rust-toolchain.toml`. Chạy ở thư mục gốc:
 
 ```sh
 npm ci
