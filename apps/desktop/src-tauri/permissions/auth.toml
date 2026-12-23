@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-auth"
+description = "Allow the local main window to connect, inspect, and drop its Redmine session."
+commands.allow = ["auth_login", "auth_status", "auth_logout", "open_redmine"]
