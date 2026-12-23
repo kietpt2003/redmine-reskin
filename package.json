@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.12.0",
+    "node": ">=22.19.0",
     "npm": ">=10"
   },
   "scripts": {
@@ -26,7 +26,20 @@
     "check:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
     "probe:redmine": "cargo run -p redmine-client --bin probe-redmine",
     "tauri": "tauri",
-    "icons": "node scripts/sync-brand.mjs"
+    "icons": "node scripts/sync-brand.mjs",
+    "cloudflare:login": "node scripts/cloudflare.mjs login",
+    "cloudflare:whoami": "node scripts/cloudflare.mjs whoami",
+    "cloudflare:project": "node scripts/cloudflare.mjs project",
+    "cloudflare:configure": "node scripts/cloudflare.mjs configure",
+    "build:pages": "npm run build:web && node scripts/prepare-pages.mjs",
+    "dev:pages": "npm run build:pages && node scripts/cloudflare.mjs dev",
+    "deploy:pages": "npm run build:pages && node scripts/cloudflare.mjs deploy",
+    "serve:cloudflare": "node scripts/cloudflare.mjs serve",
+    "tunnel:quick": "node scripts/cloudflare.mjs quick",
+    "tunnel:run": "node scripts/cloudflare.mjs tunnel",
+    "test:deploy": "node --test tests/deployment/*.test.mjs",
+    "check:deploy": "npm run test:deploy && prettier --check deploy scripts/cloudflare.mjs scripts/prepare-pages.mjs scripts/collect-desktop-artifacts.mjs tests/deployment .github/workflows wrangler.json",
+    "test:pages": "npm run build:pages && node tests/deployment/pages-runtime.smoke.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0",
@@ -42,7 +55,8 @@
     "@vitejs/plugin-react": "6.4.0",
     "prettier": "3.10.3",
     "typescript": "5.9.3",
-    "vite": "8.4.5"
+    "vite": "8.4.5",
+    "wrangler": "4.177.0"
   },
   "packageManager": "npm@10.9.2"
 }

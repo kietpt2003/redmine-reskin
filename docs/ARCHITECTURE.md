@@ -57,3 +57,7 @@ Calendar time log đã có bộ lọc tháng/dự án/status, tổng giờ cá n
 - [ ] Version/build ID thống nhất web, Rust và Tauri; checksum, release notes và smoke test cài/chạy/nâng cấp/gỡ trên từng OS.
 
 Tham khảo chính thức: [Tauri distribution](https://v2.tauri.app/distribute/), [DMG](https://v2.tauri.app/distribute/dmg/), [Windows installer](https://v2.tauri.app/distribute/windows-installer/). Đã build app/DMG phát triển trên macOS arm64 và khởi chạy app; chưa có ký Developer ID/notarization, Windows runner/EXE hoặc triển khai web. Xem handoff AUTH-01 để biết artifact và kiểm chứng cụ thể.
+
+## DEPLOY-01 — Cloudflare/GitHub (cấu hình, chưa live)
+
+Pages phục vụ UI và advanced-mode Worker proxy /api cùng origin qua Tunnel tới gateway Rust riêng trên 127.0.0.1:8788. Desktop vẫn gọi native Rust. [DEPLOY-01](decisions/DEPLOY-01.md) mô tả config/credentials/origin và [hướng dẫn](CLOUDFLARE-VA-GITHUB.md) có lệnh vận hành. GitHub Actions cấu hình build debug/release DMG arm64/Intel và NSIS x64 với manifest/checksum, chưa chạy runners thực. Không đồng nghĩa WEB-01/CI-01/REL-01 đã DONE.

@@ -30,3 +30,9 @@ apps/desktop/src-tauri/gen/
 *.msi
 *.app/
 artifacts/
+
+# Cloudflare local runtime, logs and credentials
+.wrangler/
+.cloudflare/
+.dev.vars
+.dev.vars.*

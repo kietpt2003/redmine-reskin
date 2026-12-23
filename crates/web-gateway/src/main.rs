@@ -10,7 +10,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let address: SocketAddr = std::env::var("GATEWAY_BIND")
         .unwrap_or_else(|_| "127.0.0.1:8787".into())
         .parse()?;
-    let state = AppState::new(origin.clone())?;
+    let mut state = AppState::new(origin.clone())?;
+    if let Some(secret) = std::env::var("GATEWAY_PROXY_SECRET")
+        .ok()
+        .filter(|value| !value.is_empty())
+    {
+        state = state.with_proxy_secret(&secret)?;
+    }
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/dist");
     let app = api_router(state).fallback_service(
         ServeDir::new(&assets).not_found_service(ServeFile::new(assets.join("index.html")))

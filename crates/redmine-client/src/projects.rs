@@ -1,12 +1,10 @@
 use super::*;
 use redmine_core::*;
 use serde::{Deserialize, de::DeserializeOwned};
-use std::{
-    collections::{HashMap, HashSet},
-    time::Instant,
-};
+use std::collections::{HashMap, HashSet};
 
 // Pages are read one at a time: this Redmine slows down under parallel issue scans.
+// The whole load must finish before the Pages Worker (100s) and Cloudflare (125s) give up.
 const TIME_BUDGET: Duration = Duration::from_secs(80);
 // Keeps the query string well below common proxy limits.
 const PROJECTS_PER_QUERY: usize = 100;
@@ -21,11 +19,29 @@ struct Page<T> {
 
 impl RedmineSession {
     pub async fn explorer(&self, query: &ExplorerQuery) -> Result<ExplorerData, ApiError> {
+        self.explorer_within(query, TIME_BUDGET).await
+    }
+
+    async fn explorer_within(
+        &self,
+        query: &ExplorerQuery,
+        budget: Duration,
+    ) -> Result<ExplorerData, ApiError> {
+        tokio::time::timeout(budget, self.load_explorer(query))
+            .await
+            .unwrap_or_else(|_| {
+                Err(business_error(
+                    ErrorCode::UpstreamUnavailable,
+                    "Redmine phản hồi quá lâu. Hãy thu hẹp bộ lọc (Created: Last 2 Months, Only Favorite Projects) rồi thử lại.",
+                ))
+            })
+    }
+
+    async fn load_explorer(&self, query: &ExplorerQuery) -> Result<ExplorerData, ApiError> {
         validate_explorer(query)?;
         if query.project_ids.as_ref().is_some_and(Vec::is_empty) {
             return Ok(ExplorerData::default());
         }
-        let deadline = Instant::now() + TIME_BUDGET;
         // A chosen project may sit above a closed one, so its whole hierarchy is needed.
         let statuses: &[&str] = if query.include_inactive || query.project_ids.is_some() {
             &["1", "5", "9"]
@@ -35,7 +51,7 @@ impl RedmineSession {
         let mut projects: Vec<ProjectItem> = Vec::new();
         for status in statuses {
             let params = [("status".to_owned(), (*status).to_owned())];
-            match self.collect("projects.json", &params, deadline).await {
+            match self.collect("projects.json", &params).await {
                 Ok(page) => projects.extend(page),
                 // Closed/archived lists can be unavailable to ordinary accounts.
                 Err(error)
@@ -60,17 +76,13 @@ impl RedmineSession {
         let mut tasks: Vec<ExplorerTask> = Vec::new();
         if query.include_inactive && query.project_ids.is_none() {
             tasks = self
-                .collect("issues.json", &issue_filters(query, &[]), deadline)
+                .collect("issues.json", &issue_filters(query, &[]))
                 .await?;
         } else {
             for chunk in projects.chunks(PROJECTS_PER_QUERY) {
                 tasks.extend(
-                    self.collect::<ExplorerTask>(
-                        "issues.json",
-                        &issue_filters(query, chunk),
-                        deadline,
-                    )
-                    .await?,
+                    self.collect::<ExplorerTask>("issues.json", &issue_filters(query, chunk))
+                        .await?,
                 );
             }
         }
@@ -83,17 +95,10 @@ impl RedmineSession {
         &self,
         path: &str,
         params: &[(String, String)],
-        deadline: Instant,
     ) -> Result<Vec<T>, ApiError> {
         let mut items = Vec::new();
         let mut offset = 0;
         loop {
-            if Instant::now() >= deadline {
-                return Err(business_error(
-                    ErrorCode::UpstreamUnavailable,
-                    "Redmine phản hồi quá lâu. Hãy thu hẹp bộ lọc (Created: Last 2 Months, Only Favorite Projects) rồi thử lại.",
-                ));
-            }
             let mut target = self.endpoint(path);
             target
                 .query_pairs_mut()

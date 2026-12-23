@@ -2,13 +2,15 @@
 
 Giao diện Redmine công ty bằng Rust + TypeScript, dùng chung cho web và Tauri desktop (macOS DMG, Windows NSIS EXE).
 
-Bản cơ bản `0.1.0` có đăng nhập bằng tài khoản Redmine, xác minh tài khoản, giữ phiên, kiểm tra kết nối và đăng xuất. Các màn hình dự án/công việc chưa triển khai. Redmine công ty cố định tại https://redmine.estuary.solutions/.
+Bản cơ bản `0.1.0` có đăng nhập bằng tài khoản Redmine, xác minh tài khoản, giữ phiên, kiểm tra kết nối và đăng xuất. Đã có thêm tab Lịch (sửa issue, log time) và tab Dự án. Redmine công ty cố định tại https://redmine.estuary.solutions/.
 
 Hướng dẫn đầy đủ cho server, web, desktop debug, build và xử lý lỗi: [Hướng dẫn sử dụng](docs/HUONG-DAN-SU-DUNG.md).
 
+Hướng dẫn deploy và CI: [Cloudflare Pages/Tunnel + GitHub desktop builds](docs/CLOUDFLARE-VA-GITHUB.md).
+
 ## Chạy web
 
-Cần Node.js >= 22.12, npm >= 10 và Rust theo `rust-toolchain.toml`. Chạy ở thư mục gốc:
+Cần Node.js >= 22.19, npm >= 10 và Rust theo `rust-toolchain.toml`. Chạy ở thư mục gốc:
 
 ```sh
 npm ci
