@@ -44,6 +44,10 @@ MVP dự kiến: kết nối + projects + issue list/detail/create/edit/comment/
 
 Các path trên là nguồn local tham khảo, không phải dependency runtime và có thể khác trên máy cộng tác viên. Không thay đổi hai repo nguồn. Luồng đã port trong crate `redmine-client`, kiểm chứng bằng Redmine giả lập và public login probe; chưa xác minh login/live API bằng tài khoản công ty.
 
+## Calendar (CAL-01)
+
+Calendar time log đã có bộ lọc tháng/dự án/status, tổng giờ cá nhân theo ngày, sửa issue và cập nhật Done/Resolved + Progress 100% theo workflow. Gateway/Tauri dùng cùng client Rust và contract sinh tự động; [CAL-01](decisions/CAL-01.md) mô tả endpoint, scope cập nhật, CSRF/lock và giới hạn kiểm chứng fixture. Chưa xác minh live đọc/ghi bằng tài khoản công ty.
+
 ## Build và phát hành
 
 - [ ] Web: build UI TypeScript và triển khai cùng Rust gateway/proxy theo hợp đồng; xác minh origin/cookie ở môi trường thật.

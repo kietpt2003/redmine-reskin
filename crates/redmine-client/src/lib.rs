@@ -5,12 +5,16 @@ use std::time::Duration;
 use url::Url;
 use zeroize::Zeroizing;
 
+mod calendar;
+
 const MAX_BODY: usize = 2 * 1024 * 1024;
 
 // Each authenticated account owns a separate reqwest cookie jar. Never log this object.
 pub struct RedmineSession {
     client: Client,
     base: Url,
+    // Redmine ignores session cookies on .json routes. RAM only; never sent to the UI.
+    api_key: tokio::sync::Mutex<Option<Zeroizing<String>>>,
 }
 
 impl RedmineSession {
@@ -36,21 +40,32 @@ impl RedmineSession {
             .user_agent("Estuary-Redmine-Reskin/0.1.0")
             .build()
             .map_err(|_| ApiError::new(ErrorCode::UpstreamUnavailable))?;
-        Ok(Self { client, base })
+        Ok(Self {
+            client,
+            base,
+            api_key: Default::default(),
+        })
     }
 
     fn endpoint(&self, path: &str) -> Url {
         self.base.join(path).unwrap()
     }
 
-    async fn get(&self, mut target: Url) -> Result<Response, ApiError> {
+    async fn get(&self, target: Url) -> Result<Response, ApiError> {
+        self.get_with_key(target, None).await
+    }
+
+    // Redirects stay on the Redmine origin, so the key can never reach another host.
+    async fn get_with_key(&self, mut target: Url, key: Option<&str>) -> Result<Response, ApiError> {
         for _ in 0..6 {
-            let response = self
-                .client
-                .get(target.clone())
-                .send()
-                .await
-                .map_err(network_error)?;
+            let mut request = self.client.get(target.clone());
+            if let Some(key) = key {
+                let mut value = reqwest::header::HeaderValue::from_str(key)
+                    .map_err(|_| ApiError::new(ErrorCode::UnexpectedResponse))?;
+                value.set_sensitive(true);
+                request = request.header("X-Redmine-API-Key", value);
+            }
+            let response = request.send().await.map_err(network_error)?;
             if response.status().is_redirection() {
                 target = self.redirect_target(&target, &response)?;
                 continue;

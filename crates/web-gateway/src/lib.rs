@@ -1,6 +1,6 @@
 use axum::{
     Json, Router,
-    extract::{ConnectInfo, DefaultBodyLimit, Request, State},
+    extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -8,6 +8,8 @@ use axum::{
 };
 use redmine_client::RedmineSession;
 use redmine_core::{ApiError, AuthStatus, ErrorCode, LoginInput, REDMINE_URL, validate_login};
+use redmine_core::{CalendarMonth, CompletionResult, Issue, IssueEditor, IssueSave, IssueUpdate};
+use redmine_core::{TimeLogForm, TimeLogInput, TimeLogSave};
 use std::{
     collections::HashMap,
     net::SocketAddr,
@@ -121,6 +123,8 @@ impl From<ApiError> for HttpError {
 impl IntoResponse for HttpError {
     fn into_response(self) -> Response {
         let status = match self.0.code {
+            ErrorCode::ValidationFailed => StatusCode::UNPROCESSABLE_ENTITY,
+            ErrorCode::Conflict => StatusCode::CONFLICT,
             ErrorCode::InvalidInput => StatusCode::BAD_REQUEST,
             ErrorCode::InvalidCredentials | ErrorCode::SessionExpired => StatusCode::UNAUTHORIZED,
             ErrorCode::PermissionDenied | ErrorCode::InvalidOrigin => StatusCode::FORBIDDEN,
@@ -146,7 +150,15 @@ pub fn api_router(state: AppState) -> Router {
         .route("/api/auth/me", get(me))
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
-        .layer(DefaultBodyLimit::max(16 * 1024))
+        .route("/api/calendar", get(calendar))
+        .route("/api/issues/{id}", get(issue).patch(update_issue))
+        .route("/api/issues/{id}/editor", get(issue_editor))
+        .route("/api/issues/{id}/complete", post(complete_issue))
+        .route(
+            "/api/issues/{id}/time-log",
+            get(time_log_form).post(log_time),
+        )
+        .layer(DefaultBodyLimit::max(128 * 1024))
         .layer(middleware::from_fn_with_state(state.clone(), protect_api))
         .with_state(state)
 }
@@ -261,6 +273,113 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
         }),
     )
         .into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct CalendarQuery {
+    month: String,
+}
+
+async fn calendar(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<CalendarQuery>,
+) -> Result<Json<CalendarMonth>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    session_result(&state, &headers, client.calendar_month(&query.month).await).await
+}
+
+async fn session_result<T>(
+    state: &AppState,
+    headers: &HeaderMap,
+    result: Result<T, ApiError>,
+) -> Result<Json<T>, HttpError> {
+    if result
+        .as_ref()
+        .is_err_and(|e| e.code == ErrorCode::SessionExpired)
+    {
+        state.remove(headers).await;
+    }
+    Ok(Json(result?))
+}
+
+async fn issue(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<u32>,
+) -> Result<Json<Issue>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    session_result(&state, &headers, client.issue(id).await).await
+}
+
+async fn issue_editor(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<u32>,
+) -> Result<Json<IssueEditor>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    session_result(&state, &headers, client.issue_editor(id).await).await
+}
+
+async fn update_issue(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<u32>,
+    input: Result<Json<IssueUpdate>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<IssueSave>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    let Json(input) = input.map_err(|_| ApiError::new(ErrorCode::InvalidInput))?;
+    session_result(&state, &headers, client.update_issue(id, &input).await).await
+}
+
+async fn complete_issue(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<u32>,
+) -> Result<Json<CompletionResult>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    session_result(&state, &headers, client.complete_issue(id).await).await
+}
+
+async fn time_log_form(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<u32>,
+) -> Result<Json<TimeLogForm>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    session_result(&state, &headers, client.time_log_form(id).await).await
+}
+
+async fn log_time(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<u32>,
+    input: Result<Json<TimeLogInput>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<TimeLogSave>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    let Json(input) = input.map_err(|_| ApiError::new(ErrorCode::InvalidInput))?;
+    session_result(&state, &headers, client.log_time(id, &input).await).await
 }
 
 fn session_id(headers: &HeaderMap) -> Option<&str> {

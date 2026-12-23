@@ -5,6 +5,14 @@ fn main() {
             "auth_status",
             "auth_logout",
             "open_redmine",
+            "calendar_month",
+            "calendar_issue",
+            "calendar_issue_editor",
+            "calendar_update_issue",
+            "calendar_complete_issue",
+            "calendar_time_log_form",
+            "calendar_log_time",
+            "open_issue",
         ]),
     ))
     .expect("Tauri build configuration failed");

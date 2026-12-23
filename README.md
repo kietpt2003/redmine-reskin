@@ -4,6 +4,8 @@ Giao diện Redmine công ty bằng Rust + TypeScript, dùng chung cho web và T
 
 Bản cơ bản `0.1.0` có đăng nhập bằng tài khoản Redmine, xác minh tài khoản, giữ phiên, kiểm tra kết nối và đăng xuất. Các màn hình dự án/công việc chưa triển khai. Redmine công ty cố định tại https://redmine.estuary.solutions/.
 
+Hướng dẫn đầy đủ cho server, web, desktop debug, build và xử lý lỗi: [Hướng dẫn sử dụng](docs/HUONG-DAN-SU-DUNG.md).
+
 ## Chạy web
 
 Cần Node.js >= 22.12, npm >= 10 và Rust theo `rust-toolchain.toml`. Chạy ở thư mục gốc:
@@ -105,3 +107,11 @@ Trên macOS, chạy `npm run icons` để đồng bộ lại asset từ ICO bằ
 - [Mẫu task](docs/tasks/TEMPLATE.md) và [mẫu bàn giao](docs/handoffs/TEMPLATE.md).
 
 Các tài liệu không tự khởi chạy agent. Coordinator tạm thời là Codex trong phiên dựng nền tảng; remote Git và reviewer độc lập vẫn cần bổ sung trước khi nhiều writer cùng làm việc.
+
+## Calendar
+
+Sau khi đăng nhập, chọn **Calendar** ở menu. Chọn tháng, dự án, status hoặc tìm issue; các thẻ hiện Status/Progress, cho phép sửa và **Log time** ngay trên issue. Ngày xanh đã log đủ 8h, ngày hồng chưa đủ. Tổng giờ/ngày luôn tính trên toàn bộ time log cá nhân; mục tiêu tháng = T2–T6 × 8h, chưa trừ lễ/nghỉ phép.
+
+**Tự động Done / Resolved · Progress 100%** chỉ cập nhật những issue duy nhất đang hiển thị trong tháng/bộ lọc hiện tại. Issue đã hoàn tất được bỏ qua; status lấy từ workflow thực tế. Có hàng đợi, tiến độ và lỗi riêng từng issue. Thao tác chỉ chạy khi bấm nút.
+
+Calendar hiện hiển thị issue có time log của bạn; issue chưa log time chưa xuất hiện. Xem [hợp đồng CAL-01](docs/decisions/CAL-01.md) và [bàn giao](docs/handoffs/CAL-01-codex.md) về kiểm chứng và giới hạn. Chạy Chrome tests ở port riêng khi dev server đang mở: `PLAYWRIGHT_PORT=5193 npm test`.
