@@ -11,6 +11,8 @@ import type {
   TimeLogForm,
   TimeLogInput,
   TimeLogSave,
+  ExplorerData,
+  ExplorerQuery,
 } from '../../../packages/contracts/src';
 
 export type AuthTransport = {
@@ -68,6 +70,10 @@ export async function openRedmine(): Promise<void> {
 /** Desktop only: the webview ignores target="_blank", so the default browser is opened natively. */
 export const openIssue = (id: number) => native<void>('open_issue', { id });
 
+export const openProject = (id: number) => native<void>('open_project', { id });
+export const openNewSubtask = (projectId: number, parentId: number) =>
+  native<void>('open_new_subtask', { projectId, parentId });
+
 export const auth: AuthTransport = isDesktop
   ? {
       status: () => native('auth_status'),
@@ -90,9 +96,15 @@ export type CalendarTransport = {
   logTime(id: number, input: TimeLogInput): Promise<TimeLogSave>;
 };
 
-async function calendarRequest<T>(path: string, method = 'GET', input?: unknown): Promise<T> {
+async function calendarRequest<T>(
+  path: string,
+  method = 'GET',
+  input?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const response = await fetch(`/api/${path}`, {
     method,
+    signal,
     credentials: 'same-origin',
     cache: 'no-store',
     ...(input === undefined
@@ -125,3 +137,15 @@ export const calendar: CalendarTransport = isDesktop
       timeLogForm: (id) => calendarRequest(`issues/${id}/time-log`),
       logTime: (id, input) => calendarRequest(`issues/${id}/time-log`, 'POST', input),
     };
+
+/** Aborting stops the web request; on desktop a newer load replaces the running one. */
+export function loadExplorer(query: ExplorerQuery, signal: AbortSignal): Promise<ExplorerData> {
+  if (isDesktop) return native('explorer_load', { query });
+  const params = new URLSearchParams({
+    onlyMine: String(query.onlyMine),
+    includeInactive: String(query.includeInactive),
+  });
+  if (query.createdSince) params.set('createdSince', query.createdSince);
+  if (query.projectIds) params.set('projectIds', query.projectIds.join(','));
+  return calendarRequest(`projects/explorer?${params}`, 'GET', undefined, signal);
+}

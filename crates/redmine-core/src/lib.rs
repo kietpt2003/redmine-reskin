@@ -1,5 +1,7 @@
 mod calendar;
 pub use calendar::*;
+mod projects;
+pub use projects::*;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use zeroize::{Zeroize, ZeroizeOnDrop};

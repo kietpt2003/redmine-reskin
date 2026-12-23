@@ -134,17 +134,18 @@ pub fn business_error(code: ErrorCode, message: &str) -> ApiError {
     }
 }
 
+pub(crate) fn valid_date(date: &str) -> bool {
+    date.is_ascii()
+        && date.len() == 10
+        && date.as_bytes()[7] == b'-'
+        && date.as_bytes()[8..].iter().all(u8::is_ascii_digit)
+        && month_range(&date[..7])
+            .is_ok_and(|(first, last)| (first.as_str()..=last.as_str()).contains(&date))
+}
+
 pub fn validate_time_log(input: &TimeLogInput) -> Result<(), ApiError> {
     let invalid = |message| business_error(ErrorCode::InvalidInput, message);
-    let valid_date = input.spent_on.is_ascii()
-        && input.spent_on.len() == 10
-        && input.spent_on.as_bytes()[7] == b'-'
-        && input.spent_on.as_bytes()[8..]
-            .iter()
-            .all(u8::is_ascii_digit)
-        && month_range(&input.spent_on[..7])
-            .is_ok_and(|(first, last)| (first..=last).contains(&input.spent_on));
-    if !valid_date {
+    if !valid_date(&input.spent_on) {
         return Err(invalid("Ngày log time không hợp lệ."));
     }
     if !input.hours.is_finite() || input.hours <= 0.0 || input.hours > 24.0 {

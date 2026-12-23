@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApiError, CalendarMonth, Issue } from '../../../../packages/contracts/src';
-import { asApiError, calendar, isDesktop, openIssue } from '../transport';
+import { asApiError, calendar } from '../transport';
+import { IssueLink } from '../RedmineLink';
+import { tone } from '../issueTone';
 import { IssueEditor, type EditMode } from './IssueEditor';
 import { TimeLogDialog } from './TimeLogDialog';
 import './calendar.css';
@@ -10,57 +12,6 @@ const monthOf = (date: Date) =>
 const hoursText = (hours: number) =>
   new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(hours);
 const dateText = (date: string | null) => (date ? date.split('-').reverse().join('/') : '—');
-function IssueLink({
-  id,
-  className,
-  children,
-}: {
-  id: number;
-  className?: string;
-  children: ReactNode;
-}) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <>
-      <a
-        className={className}
-        href={`https://redmine.estuary.solutions/issues/${id}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(event) => {
-          if (!isDesktop) return;
-          event.preventDefault();
-          setFailed(false);
-          openIssue(id).catch(() => setFailed(true));
-        }}
-      >
-        {children}
-      </a>
-      {failed && <small role="alert">Không mở được trình duyệt.</small>}
-    </>
-  );
-}
-function tone(name: string) {
-  const normalized = name.toLowerCase();
-  const known: Record<string, string> = {
-    bug: 'red',
-    task: 'blue',
-    'sub task': 'violet',
-    'user story': 'amber',
-    support: 'green',
-    new: 'blue',
-    'in progress': 'amber',
-    resolved: 'green',
-    done: 'green',
-    closed: 'gray',
-    rejected: 'red',
-    feedback: 'violet',
-  };
-  if (known[normalized]) return known[normalized];
-  return ['blue', 'violet', 'amber', 'green'][
-    Array.from(normalized).reduce((sum, c) => sum + c.charCodeAt(0), 0) % 4
-  ];
-}
 type Snapshot = CalendarMonth & { issues: Record<number, Issue>; failed: number[] };
 type QueueItem = {
   id: number;

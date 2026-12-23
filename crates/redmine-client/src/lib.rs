@@ -6,8 +6,11 @@ use url::Url;
 use zeroize::Zeroizing;
 
 mod calendar;
+mod projects;
 
 const MAX_BODY: usize = 2 * 1024 * 1024;
+// A page of 100 issues carries every full description.
+const MAX_JSON: usize = 16 * 1024 * 1024;
 
 // Each authenticated account owns a separate reqwest cookie jar. Never log this object.
 pub struct RedmineSession {
@@ -271,10 +274,14 @@ fn network_error(_: reqwest::Error) -> ApiError {
     ApiError::new(ErrorCode::UpstreamUnavailable)
 }
 
-async fn read_body(mut response: Response) -> Result<String, ApiError> {
+async fn read_body(response: Response) -> Result<String, ApiError> {
+    read_limited(response, MAX_BODY).await
+}
+
+async fn read_limited(mut response: Response, max: usize) -> Result<String, ApiError> {
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(network_error)? {
-        if body.len() + chunk.len() > MAX_BODY {
+        if body.len() + chunk.len() > max {
             return Err(ApiError::new(ErrorCode::UnexpectedResponse));
         }
         body.extend_from_slice(&chunk);

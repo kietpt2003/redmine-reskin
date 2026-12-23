@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-explorer-load"
+description = "Enables the explorer_load command without any pre-configured scope."
+commands.allow = ["explorer_load"]
+
+[[permission]]
+identifier = "deny-explorer-load"
+description = "Denies the explorer_load command without any pre-configured scope."
+commands.deny = ["explorer_load"]

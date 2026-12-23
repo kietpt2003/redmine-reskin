@@ -3,6 +3,7 @@ import type { ApiError, AuthStatus } from '../../../packages/contracts/src';
 import { asApiError, auth, isDesktop, openRedmine } from './transport';
 import { Icon } from './Icon';
 import { Calendar } from './calendar/Calendar';
+import { ProjectExplorer } from './projects/ProjectExplorer';
 
 const REDMINE_URL = 'https://redmine.estuary.solutions/';
 
@@ -49,7 +50,7 @@ export function App() {
   const [showPassword, setShowPassword] = useState(false);
   const operation = useRef(false);
   const usernameRef = useRef<HTMLInputElement>(null);
-  const [tab, setTab] = useState<'overview' | 'calendar'>('overview');
+  const [tab, setTab] = useState<'overview' | 'calendar' | 'projects'>('overview');
   const [calendarBusy, setCalendarBusy] = useState(false);
   const calendarExpired = useCallback((problem: ApiError) => {
     setError(problem);
@@ -149,10 +150,15 @@ export function App() {
               <Icon name="calendar" />
               Calendar
             </button>
-            <span className="nav-item unavailable">
+            <button
+              type="button"
+              disabled={calendarBusy}
+              onClick={() => setTab('projects')}
+              className={`nav-item ${tab === 'projects' ? 'selected' : ''}`}
+            >
               <Icon name="folder" />
-              Dự án<small>Sắp có</small>
-            </span>
+              Dự án
+            </button>
             <span className="nav-item unavailable">
               <Icon name="tasks" />
               Công việc<small>Sắp có</small>
@@ -172,7 +178,7 @@ export function App() {
         </aside>
         <div className="workspace-content">
           <header className="workspace-header">
-            <span>{tab === 'calendar' ? 'Calendar' : 'Tổng quan'}</span>
+            <span>{{ overview: 'Tổng quan', calendar: 'Calendar', projects: 'Dự án' }[tab]}</span>
             <div className="user-chip">
               <span className="avatar">{profile.displayName.slice(0, 1).toUpperCase()}</span>
               <span>
@@ -183,6 +189,8 @@ export function App() {
           </header>
           {tab === 'calendar' ? (
             <Calendar onExpired={calendarExpired} onBusy={setCalendarBusy} />
+          ) : tab === 'projects' ? (
+            <ProjectExplorer key={profile.id} userId={profile.id} onExpired={calendarExpired} />
           ) : (
             <main className="dashboard">
               <span className="eyebrow">KHỞI ĐẦU MỚI, CÔNG VIỆC QUEN THUỘC</span>

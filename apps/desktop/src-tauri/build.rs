@@ -13,6 +13,9 @@ fn main() {
             "calendar_time_log_form",
             "calendar_log_time",
             "open_issue",
+            "explorer_load",
+            "open_project",
+            "open_new_subtask",
         ]),
     ))
     .expect("Tauri build configuration failed");
