@@ -1,5 +1,10 @@
 import { expect, test, type Page } from './fixtures';
-import type { ExplorerData, ExplorerTask } from '../../packages/contracts/src';
+import type {
+  ExplorerData,
+  ExplorerTask,
+  IssueField,
+  SubtaskForm,
+} from '../../packages/contracts/src';
 
 const connected = {
   redmineUrl: 'https://redmine.estuary.solutions/',
@@ -200,6 +205,133 @@ test('logs time on a task, keeps errors in place and returns to login on expiry'
   ).toBeVisible();
 });
 
+const field = (key: string, label: string, patch: Partial<IssueField> = {}): IssueField => ({
+  key: `issue[${key}]`,
+  label,
+  kind: 'text',
+  required: false,
+  multiple: false,
+  values: [''],
+  options: [],
+  ...patch,
+});
+const subtaskForm = (trackerId: number): SubtaskForm => ({
+  parent: {
+    id: 31,
+    subject: 'Explorer task 31',
+    project: { id: 3, name: 'Project 3' },
+    tracker: { id: 1, name: 'Task' },
+    status: { id: 2, name: 'In Progress' },
+    done_ratio: 0,
+    assigned_to: null,
+    priority: null,
+    start_date: null,
+    due_date: null,
+    description: null,
+  },
+  parentAllowed: trackerId !== 1,
+  trackerId,
+  trackers: [
+    { value: '1', label: 'Task' },
+    { value: '5', label: 'Sub Task' },
+    { value: '6', label: 'Bug' },
+  ],
+  fields: [
+    field('subject', 'Subject', { required: true }),
+    field('priority_id', 'Priority', {
+      kind: 'select',
+      values: ['2'],
+      options: [
+        { value: '1', label: 'Low' },
+        { value: '2', label: 'Normal' },
+      ].slice(trackerId === 6 ? 1 : 0),
+    }),
+  ],
+});
+
+test('+ Subtask opens a form in the app, creates the issue and shows it under its parent', async ({
+  page,
+}) => {
+  await setup(page);
+  const trackers: (string | null)[] = [];
+  const created: unknown[] = [];
+  await page.route('**/api/issues/31/subtasks*', (r) => {
+    if (r.request().method() === 'POST') {
+      created.push(r.request().postDataJSON());
+      return created.length === 1
+        ? r.fulfill({
+            status: 422,
+            json: { code: 'VALIDATION_FAILED', message: 'Due date is invalid' },
+          })
+        : r.fulfill({
+            json: { id: 90, task: task(90, 3, { subject: 'New one', parent: { id: 31 } }) },
+          });
+    }
+    const tracker = new URL(r.request().url()).searchParams.get('trackerId');
+    trackers.push(tracker);
+    return r.fulfill({ json: subtaskForm(Number(tracker ?? 1)) });
+  });
+  await page.getByRole('button', { name: 'Mở rộng dự án Beta' }).click();
+  await page.getByRole('button', { name: 'Tạo subtask cho issue #31' }).click();
+  const modal = page.getByRole('dialog');
+  await expect(modal.getByLabel('Tracker')).toHaveValue('5');
+  expect(trackers.at(-1)).toBe('5');
+  expect(page.context().pages()).toHaveLength(1);
+
+  // Typed values survive another tracker, except options it does not offer.
+  await modal.getByLabel('Subject').fill('New one');
+  await modal.getByLabel('Priority').selectOption('Low');
+  await modal.getByLabel('Tracker').selectOption('Bug');
+  await expect(modal.getByLabel('Priority')).toHaveValue('2');
+  await expect(modal.getByLabel('Subject')).toHaveValue('New one');
+  await modal.getByLabel('Tracker').selectOption('Task');
+  await expect(modal.getByRole('alert')).toContainText('không cho phép đặt issue cha');
+  const submit = modal.getByRole('button', { name: 'Tạo subtask', exact: true });
+  await expect(submit).toBeDisabled();
+  await modal.getByLabel('Tracker').selectOption('Sub Task');
+
+  await submit.click();
+  await expect(modal.getByRole('alert')).toContainText('Due date is invalid');
+  await expect(modal.getByLabel('Subject')).toHaveValue('New one');
+  await submit.click();
+  await expect(modal).toHaveCount(0);
+  await expect(page.locator('[data-task="31"] [data-task="90"]')).toContainText('New one');
+  await expect(page.getByText('Đã tạo subtask #90 trong issue #31.')).toBeVisible();
+  expect(created).toHaveLength(2);
+  expect(created[1]).toEqual({
+    trackerId: 5,
+    changes: [
+      { key: 'issue[subject]', values: ['New one'] },
+      { key: 'issue[priority_id]', values: ['1'] },
+    ],
+  });
+});
+
+test('an unconfirmed subtask cannot be sent twice', async ({ page }) => {
+  const queries = await setup(page);
+  let posts = 0;
+  await page.route('**/api/issues/31/subtasks*', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: subtaskForm(5) });
+    posts++;
+    return r.fulfill({
+      status: 502,
+      json: { code: 'UPSTREAM_UNAVAILABLE', message: 'offline' },
+    });
+  });
+  await page.getByRole('button', { name: 'Mở rộng dự án Beta' }).click();
+  await page.getByRole('button', { name: 'Tạo subtask cho issue #31' }).click();
+  const modal = page.getByRole('dialog');
+  await modal.getByLabel('Subject').fill('New one');
+  await modal.getByRole('button', { name: 'Tạo subtask', exact: true }).click();
+  await expect(modal.getByRole('alert')).toContainText('Subtask có thể đã được tạo');
+  await expect(modal.getByRole('button', { name: 'Tạo subtask', exact: true })).toHaveCount(0);
+  const before = queries.length;
+  await modal.getByRole('button', { name: 'Đóng và đồng bộ' }).click();
+  await expect(modal).toHaveCount(0);
+  await expect.poll(() => queries.length).toBe(before + 1);
+  expect(posts).toBe(1);
+});
+
 test('a long subject never pushes the task buttons out of the project', async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 800 });
   await setup(page);
@@ -225,7 +357,7 @@ test('mobile has no page overflow', async ({ page }) => {
 
 test('desktop loads and opens links through native commands only', async ({ page }) => {
   await page.addInitScript(
-    ({ connected, data }) => {
+    ({ connected, data, form }) => {
       const calls: unknown[] = [];
       Object.assign(window, {
         calls,
@@ -233,12 +365,14 @@ test('desktop loads and opens links through native commands only', async ({ page
           invoke: async (command: string, args: unknown) => {
             if (command === 'auth_status') return connected;
             calls.push([command, args]);
+            if (command === 'subtask_form') return form;
+            if (command === 'subtask_create') return { id: 90, task: null };
             return command === 'explorer_load' ? data : null;
           },
         },
       });
     },
-    { connected, data },
+    { connected, data, form: subtaskForm(5) },
   );
   let http = 0;
   await page.route('**/api/**', (r) => {
@@ -249,13 +383,31 @@ test('desktop loads and opens links through native commands only', async ({ page
   await page.getByRole('button', { name: 'Dự án', exact: true }).click();
   await page.getByRole('button', { name: 'Mở rộng dự án Beta' }).click();
   await page.getByRole('link', { name: '#3', exact: true }).click();
-  await page.locator('[data-task="31"]').getByRole('link', { name: '+ Subtask' }).click();
+  await page.getByRole('button', { name: 'Tạo subtask cho issue #31' }).click();
+  const modal = page.getByRole('dialog');
+  await modal.getByLabel('Subject').fill('Native');
+  await modal.getByRole('link', { name: 'Mở trong Redmine' }).click();
+  await modal.getByRole('button', { name: 'Tạo subtask', exact: true }).click();
+  await expect(modal).toHaveCount(0);
   const calls = () => page.evaluate(() => (window as unknown as { calls: unknown[][] }).calls);
   await expect
-    .poll(async () => (await calls()).slice(-2))
+    .poll(async () =>
+      // React StrictMode loads the form twice in development.
+      (await calls())
+        .filter((call, i, all) => JSON.stringify(call) !== JSON.stringify(all[i - 1]))
+        .slice(-4),
+    )
     .toEqual([
       ['open_project', { id: 3 }],
+      ['subtask_form', { parentId: 31, trackerId: null }],
       ['open_new_subtask', { projectId: 3, parentId: 31 }],
+      [
+        'subtask_create',
+        {
+          parentId: 31,
+          input: { trackerId: 5, changes: [{ key: 'issue[subject]', values: ['Native'] }] },
+        },
+      ],
     ]);
   expect((await calls())[0][0]).toBe('explorer_load');
   expect(http).toBe(0);

@@ -203,6 +203,19 @@ export const vi = {
   noFavorites: 'Chưa có dự án yêu thích. Tắt Only Favorite Projects rồi bấm ngôi sao cạnh dự án.',
   noProjects: 'Không có dự án để hiển thị với bộ lọc hiện tại.',
   issueSavedSync: (id: number) => `Đã lưu issue #${id}. Bấm Đồng bộ để tải lại dữ liệu.`,
+
+  // New subtask
+  addSubtask: (id: number) => `Tạo subtask cho issue #${id}`,
+  newSubtask: 'Tạo subtask',
+  openInRedmine: 'Mở trong Redmine',
+  loadingSubtask: 'Đang tải form tạo subtask…',
+  parentNotAllowed: 'Tracker này không cho phép đặt issue cha. Hãy chọn tracker khác.',
+  createSubtask: 'Tạo subtask',
+  creating: 'Đang tạo…',
+  closeAndSync: 'Đóng và đồng bộ',
+  subtaskCreated: (id: number, parent: number) => `Đã tạo subtask #${id} trong issue #${parent}.`,
+  subtaskCreatedSync: (id: number, parent: number) =>
+    `Đã tạo subtask #${id} trong issue #${parent}. Bấm Đồng bộ để tải lại dữ liệu.`,
 };
 
 export type Messages = typeof vi;

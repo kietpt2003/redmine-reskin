@@ -6,6 +6,7 @@ import type {
 } from '../../../../packages/contracts/src';
 import { useI18n } from '../i18n';
 import { asApiError, calendar } from '../transport';
+import { IssueFields } from './IssueFields';
 
 export type EditMode = 'edit' | 'status' | 'progress';
 export function IssueEditor({
@@ -116,61 +117,12 @@ export function IssueEditor({
         )}
         {!editor && !error && <p role="status">{m.loadingEditor}</p>}
         {editor && !fields.length && <p role="status">{m.notEditable}</p>}
-        <div className="editor-fields">
-          {fields.map((field, index) => {
-            const props = {
-              id: `issue-field-${index}`,
-              disabled: saving,
-              required: field.required,
-            };
-            return (
-              <div key={field.key}>
-                <label htmlFor={props.id}>
-                  {serverText(field.label)}
-                  {field.required ? ' *' : ''}
-                </label>
-                {field.kind === 'select' ? (
-                  <select
-                    {...props}
-                    multiple={field.multiple}
-                    value={field.multiple ? values[field.key] : (values[field.key]?.[0] ?? '')}
-                    onChange={(event) =>
-                      setValues((prev) => ({
-                        ...prev,
-                        [field.key]: Array.from(event.target.selectedOptions, (o) => o.value),
-                      }))
-                    }
-                  >
-                    {field.options.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : field.kind === 'textarea' ? (
-                  <textarea
-                    {...props}
-                    rows={field.key === 'issue[description]' ? 6 : 3}
-                    value={values[field.key]?.[0] ?? ''}
-                    onChange={(event) =>
-                      setValues((prev) => ({ ...prev, [field.key]: [event.target.value] }))
-                    }
-                  />
-                ) : (
-                  <input
-                    {...props}
-                    type={field.kind}
-                    step={field.kind === 'number' ? 'any' : undefined}
-                    value={values[field.key]?.[0] ?? ''}
-                    onChange={(event) =>
-                      setValues((prev) => ({ ...prev, [field.key]: [event.target.value] }))
-                    }
-                  />
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <IssueFields
+          fields={fields}
+          valueOf={(field) => values[field.key] ?? []}
+          disabled={saving}
+          onChange={(key, next) => setValues((prev) => ({ ...prev, [key]: next }))}
+        />
         <div className="calendar-toolbar editor-actions">
           <button type="button" className="button secondary" disabled={saving} onClick={onClose}>
             {m.cancel}
