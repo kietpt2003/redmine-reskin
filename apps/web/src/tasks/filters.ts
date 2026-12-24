@@ -1,6 +1,8 @@
 import type {
   FieldOption,
+  Issue,
   ReportCondition,
+  Task,
   TaskFilter,
   TaskOptions,
   TaskQuery,
@@ -69,6 +71,31 @@ export const defaultQuery = (available: TaskFilter[]): TaskQuery => ({
   sort: 'updated_on:desc',
   offsets: [],
 });
+
+export const isoDate = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+export const dateText = (date: string | null) => (date ? date.split('-').reverse().join('/') : '—');
+
+/** Nothing is left to do, so a passed due date no longer matters. */
+export const finished = ({ status }: Task) =>
+  ['closed', 'done', 'resolved', 'rejected'].includes(status.name.trim().toLowerCase());
+
+/** A listed task after its issue was edited. */
+export const updateTask = (task: Task, issue: Issue): Task =>
+  task.id === issue.id
+    ? {
+        ...task,
+        subject: issue.subject,
+        project: issue.project,
+        tracker: issue.tracker,
+        status: issue.status,
+        priority: issue.priority,
+        assigned_to: issue.assigned_to,
+        done_ratio: issue.done_ratio,
+        start_date: issue.start_date,
+        due_date: issue.due_date,
+      }
+    : task;
 
 /** Filters under Redmine's own headings, in its order. */
 export function grouped(filters: TaskFilter[]): [string, TaskFilter[]][] {

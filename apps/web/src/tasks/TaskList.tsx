@@ -1,15 +1,7 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type FormEvent,
-} from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type {
   ApiError,
   Issue,
-  ReportCondition,
   Task,
   TaskOptions,
   TaskQuery,
@@ -17,27 +9,14 @@ import type {
 import { IssueEditor, type EditMode } from '../calendar/IssueEditor';
 import { TimeLogDialog } from '../calendar/TimeLogDialog';
 import { useI18n, type Notice } from '../i18n';
-import { Icon } from '../Icon';
 import { tone } from '../issueTone';
 import { IssueLink, ProjectLink } from '../RedmineLink';
 import { asApiError, tasks as transport } from '../transport';
-import {
-  conditionsOf,
-  defaultQuery,
-  newCondition,
-  PAGE,
-  RELATIONS,
-  type Relation,
-} from './filters';
-import { FilterFields, useFilterChoices } from './FilterFields';
+import { dateText, defaultQuery, finished, isoDate, PAGE, updateTask } from './filters';
+import { TaskFilters } from './TaskFilters';
 import '../calendar/calendar.css';
-import './tasks.css';
 
 const SORTS = ['updated_on:desc', 'updated_on:asc', 'created_on:desc', 'created_on:asc'];
-const isoDate = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-const dateText = (date: string | null) => (date ? date.split('-').reverse().join('/') : '—');
-
 export function TaskList({ onExpired }: { onExpired(error: ApiError): void }) {
   const { m, serverText } = useI18n();
   const [options, setOptions] = useState<TaskOptions | null>(null);
@@ -128,70 +107,9 @@ export function TaskList({ onExpired }: { onExpired(error: ApiError): void }) {
     };
   }, [revision, reset, failed]);
 
-  const [choices, retry] = useFilterChoices(
-    options,
-    query?.filters,
-    transport.filterOptions,
-    failed,
-  );
-  const conditions = (filters: ReportCondition[]) =>
-    options ? conditionsOf(options, filters) : [];
-  const changed =
-    !!query &&
-    !!applied &&
-    JSON.stringify([query.related, conditions(query.filters)]) !==
-      JSON.stringify([applied.related, applied.filters]);
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (query && !loading) void load({ ...query, filters: conditions(query.filters) });
-  }
-
-  /** Takes effect at once, without the filters that are still being filled in. */
-  function toggleRelation(key: Relation) {
-    if (!query || !applied) return;
-    const on = !query.related.includes(key);
-    const related = RELATIONS.filter((item) => (item === key ? on : query.related.includes(item)));
-    // Redmine takes each filter once.
-    const without = (filters: ReportCondition[]) =>
-      filters.filter((filter) => !related.some((item) => item === filter.key));
-    setQuery({ ...query, related, filters: without(query.filters) });
-    void load({ ...applied, related, filters: without(applied.filters) });
-  }
-
-  function toggleFilter(key: string) {
-    if (!query || !options) return;
-    if (query.filters.some((filter) => filter.key === key))
-      return setQuery({ ...query, filters: query.filters.filter((filter) => filter.key !== key) });
-    setQuery({
-      ...query,
-      related: query.related.filter((item) => item !== key),
-      filters: [...query.filters, newCondition(options, key, m.operators)],
-    });
-  }
-
   const merge = (issue: Issue) =>
     setList(
-      (prev) =>
-        prev && {
-          ...prev,
-          tasks: prev.tasks.map((task) =>
-            task.id === issue.id
-              ? {
-                  ...task,
-                  subject: issue.subject,
-                  project: issue.project,
-                  tracker: issue.tracker,
-                  status: issue.status,
-                  priority: issue.priority,
-                  assigned_to: issue.assigned_to,
-                  done_ratio: issue.done_ratio,
-                  start_date: issue.start_date,
-                  due_date: issue.due_date,
-                }
-              : task,
-          ),
-        },
+      (prev) => prev && { ...prev, tasks: prev.tasks.map((task) => updateTask(task, issue)) },
     );
 
   const today = isoDate(new Date());
@@ -217,10 +135,7 @@ export function TaskList({ onExpired }: { onExpired(error: ApiError): void }) {
   }, [waiting, loadMore]);
 
   const row = (task: Task) => {
-    const late =
-      !!task.due_date &&
-      task.due_date < today &&
-      !['closed', 'done', 'resolved', 'rejected'].includes(task.status.name.toLowerCase());
+    const late = !!task.due_date && task.due_date < today && !finished(task);
     return (
       <tr key={task.id} data-task={task.id}>
         <th scope="row">
@@ -302,69 +217,34 @@ export function TaskList({ onExpired }: { onExpired(error: ApiError): void }) {
         </button>
       </div>
       {options && query && (
-        <form className="report-form filter-form" onSubmit={submit}>
-          <fieldset className="tasklist-relations">
-            <legend>{m.relatedToMe}</legend>
-            {RELATIONS.map((key) => (
-              <label key={key}>
-                <input
-                  type="checkbox"
-                  checked={query.related.includes(key)}
-                  onChange={() => toggleRelation(key)}
-                />
-                {m.relations[key]}
-              </label>
+        <TaskFilters
+          options={options}
+          query={query}
+          applied={applied}
+          busy={!!loading}
+          loading={loading === 'list'}
+          readChoices={transport.filterOptions}
+          failed={failed}
+          onQuery={setQuery}
+          onApply={(next) => void load(next)}
+          onReset={() => reset(options)}
+        >
+          <select
+            aria-label={m.sortBy}
+            value={query.sort}
+            onChange={(event) => {
+              const sort = event.target.value;
+              setQuery({ ...query, sort });
+              if (applied) void load({ ...applied, sort });
+            }}
+          >
+            {SORTS.map((sort) => (
+              <option key={sort} value={sort}>
+                {m.taskSorts[sort]}
+              </option>
             ))}
-            <small>{query.related.length ? m.relatedHint : m.allTasksHint}</small>
-          </fieldset>
-          <FilterFields
-            options={options}
-            filters={query.filters}
-            choices={choices}
-            onToggle={toggleFilter}
-            onChange={(next) =>
-              setQuery({
-                ...query,
-                filters: query.filters.map((item) => (item.key === next.key ? next : item)),
-              })
-            }
-            onRetry={retry}
-          />
-          <div className="report-actions">
-            <select
-              aria-label={m.sortBy}
-              value={query.sort}
-              onChange={(event) => {
-                const sort = event.target.value;
-                setQuery({ ...query, sort });
-                if (applied) void load({ ...applied, sort });
-              }}
-            >
-              {SORTS.map((sort) => (
-                <option key={sort} value={sort}>
-                  {m.taskSorts[sort]}
-                </option>
-              ))}
-            </select>
-            {changed && (
-              <span className="filters-changed" role="status">
-                {m.filtersChanged}
-              </span>
-            )}
-            <button
-              type="button"
-              className="button secondary"
-              disabled={!!loading}
-              onClick={() => reset(options)}
-            >
-              {m.resetReport}
-            </button>
-            <button type="submit" className="button calendar-primary" disabled={!!loading}>
-              {loading === 'list' ? <span className="spinner" /> : <Icon name="check" />}
-              {m.applyFilters}
-            </button>
-          </div>
-        </form>
+          </select>
+        </TaskFilters>
       )}
       {error && !hasMore && (
         <div className="alert" role="alert">
