@@ -119,6 +119,12 @@ export const serverMessages: Record<string, string> = {
   'Ngày, số giờ hoặc ghi chú log time không hợp lệ.':
     'The time log date, hours or comment is not valid.',
 
+  // Spent time report
+  'Tùy chọn báo cáo không hợp lệ.': 'The report options are not valid.',
+  'Vui lòng điền đủ giá trị cho các bộ lọc.': 'Please fill in every filter value.',
+  'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.':
+    'The start date must be on or before the end date.',
+
   // Projects
   'Danh sách dự án không hợp lệ.': 'Invalid project list.',
   'Danh sách dự án không hợp lệ hoặc vượt quá 500 dự án.':

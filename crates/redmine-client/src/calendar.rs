@@ -28,7 +28,7 @@ struct IssueEnvelope {
 }
 
 impl RedmineSession {
-    async fn authenticated_body(&self, response: Response) -> Result<String, ApiError> {
+    pub(super) async fn authenticated_body(&self, response: Response) -> Result<String, ApiError> {
         if response.url().path().trim_end_matches('/') == "/login" {
             return Err(ApiError::new(ErrorCode::SessionExpired));
         }
@@ -667,7 +667,7 @@ fn validate_changes(input: &IssueUpdate, editor: &IssueEditor) -> Result<(), Api
     Ok(())
 }
 
-fn validation_error(body: &str) -> ApiError {
+pub(super) fn validation_error(body: &str) -> ApiError {
     let doc = Html::parse_document(body);
     let message = doc
         .select(&selector("#errorExplanation li, #flash_error"))
