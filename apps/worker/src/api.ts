@@ -11,6 +11,8 @@ import type {
   ExplorerQuery,
   ProjectItem,
   ExplorerTask,
+  SubtaskForm,
+  SubtaskSave,
 } from '../../../packages/contracts/src/index.ts';
 import { Redmine } from './redmine.ts';
 import {
@@ -22,7 +24,16 @@ import {
   limitedText,
   Problem,
 } from './errors.ts';
-import { parseEditor, validateUpdate, validationMessage, normalizeIssue } from './editor.ts';
+import {
+  parseEditor,
+  parseSubtask,
+  validateFields,
+  validateUpdate,
+  validationMessage,
+  normalizeIssue,
+  PARENT,
+  TRACKER,
+} from './editor.ts';
 import { document, named, elements, attr, has, text, loginForm } from './html.ts';
 
 export function monthRange(month: string): [string, string] {
@@ -64,6 +75,16 @@ function timeEntry(value: unknown): TimeEntry {
     activity: (value.activity ?? null) as TimeEntry['activity'],
   };
 }
+const explorerTask = (t: ExplorerTask): ExplorerTask => ({
+  id: t.id,
+  subject: t.subject,
+  project: t.project,
+  parent: t.parent ?? null,
+  tracker: t.tracker,
+  status: t.status,
+  assigned_to: t.assigned_to ?? null,
+  spent_hours: t.spent_hours ?? null,
+});
 const doneStatus = (issue: Issue) =>
   ['done', 'resolved'].includes(issue.status.name.trim().toLowerCase());
 const complete = (issue: Issue) => doneStatus(issue) && issue.done_ratio === 100;
@@ -279,6 +300,77 @@ export class RedmineApi {
     checkStatus(response.status);
     return fail('UNEXPECTED_RESPONSE');
   }
+  private async newSubtask(parentId: number, trackerId: number | null) {
+    const parent = await this.issue(parentId);
+    const query = new URLSearchParams({ [PARENT]: String(parentId) });
+    // Without a tracker, Redmine picks the project's first one.
+    if (trackerId !== null) query.set(TRACKER, String(trackerId));
+    return parseSubtask(
+      await this.client.html(`projects/${parent.project.id}/issues/new?${query}`),
+      parent,
+    );
+  }
+  async subtaskForm(parentId: number, trackerId: number | null): Promise<SubtaskForm> {
+    return (await this.newSubtask(parentId, trackerId)).form;
+  }
+  /** Sent once and never retried: a repeated request would create a second issue. */
+  async createSubtask(parentId: number, input: unknown): Promise<SubtaskSave> {
+    exactKeys(input, ['trackerId', 'changes']);
+    const trackerId = positiveId(input.trackerId);
+    const { changes } = input;
+    const { form, token } = await this.newSubtask(parentId, trackerId);
+    if (form.trackerId !== trackerId)
+      fail('VALIDATION_FAILED', 'Tracker này không dùng được trong dự án.');
+    // Redmine silently drops a parent it does not accept and creates a top-level issue.
+    if (!form.parentAllowed)
+      fail('VALIDATION_FAILED', 'Tracker này không cho phép đặt issue cha. Hãy chọn tracker khác.');
+    validateFields(changes, form.fields);
+    const body = new URLSearchParams({
+      authenticity_token: token,
+      [TRACKER]: String(trackerId),
+      [PARENT]: String(parentId),
+    });
+    for (const field of form.fields) {
+      const values = changes.find((c) => c.key === field.key)?.values ?? field.values;
+      if (field.required && values.every((v) => !v.trim()))
+        fail('VALIDATION_FAILED', 'Vui lòng điền đủ các trường bắt buộc.');
+      for (const value of values.length ? values : ['']) body.append(field.key, value);
+    }
+    const project = form.parent.project.id;
+    const endpoint = this.client.endpoint(`projects/${project}/issues`);
+    const response = await this.client.send(endpoint, {
+      method: 'POST',
+      headers: {
+        Origin: this.client.base.origin,
+        Referer: this.client.endpoint(`projects/${project}/issues/new`).href,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: body.toString(),
+    });
+    if (![302, 303].includes(response.status)) {
+      // Redmine shows its form again, with HTTP 200 or 422, when validation fails.
+      if (response.status === 422 || (response.status >= 200 && response.status < 300)) {
+        const html = await limitedText(response, 2 * 1024 * 1024);
+        if (loginForm(document(html))) fail('SESSION_EXPIRED');
+        fail('VALIDATION_FAILED', validationMessage(html));
+      }
+      checkStatus(response.status);
+      fail('UNEXPECTED_RESPONSE');
+    }
+    const path = this.client.redirect(endpoint, response).pathname.replace(/\/$/, '');
+    await response.body?.cancel();
+    if (path === '/login') fail('SESSION_EXPIRED');
+    const created = /^\/issues\/(\d+)$/.exec(path);
+    if (!created) fail('UNEXPECTED_RESPONSE');
+    const id = positiveId(created[1]);
+    try {
+      const { issue } = await this.client.json<{ issue: ExplorerTask }>(`issues/${id}.json`);
+      normalizeIssue(issue);
+      return { id, task: issue.id === id ? explorerTask(issue) : null };
+    } catch {
+      return { id, task: null };
+    }
+  }
   async explorer(query: ExplorerQuery): Promise<ExplorerData> {
     if (query.createdSince !== null && !validDate(query.createdSince))
       fail('INVALID_INPUT', 'Ngày lọc không hợp lệ.');
@@ -355,16 +447,7 @@ export class RedmineApi {
       if (query.onlyMine) filter('assigned_to_id', '=', ['me']);
       if (query.createdSince) filter('created_on', '>=', [query.createdSince]);
       tasks.push(
-        ...(await this.collect<ExplorerTask>('issues.json', 'issues', filters)).map((t) => ({
-          id: t.id,
-          subject: t.subject,
-          project: t.project,
-          parent: t.parent ?? null,
-          tracker: t.tracker,
-          status: t.status,
-          assigned_to: t.assigned_to ?? null,
-          spent_hours: t.spent_hours ?? null,
-        })),
+        ...(await this.collect<ExplorerTask>('issues.json', 'issues', filters)).map(explorerTask),
       );
     }
     tasks = [...new Map(tasks.map((t) => [t.id, t])).values()];

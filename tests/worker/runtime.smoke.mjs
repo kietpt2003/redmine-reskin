@@ -170,6 +170,21 @@ try {
     }),
   );
   assert.equal(logged.entry.hours, 2);
+  const subtaskForm = await body(await call('/api/issues/11/subtasks?trackerId=5', cookie));
+  assert.equal(subtaskForm.parentAllowed, true);
+  const subtask = await body(
+    await call('/api/issues/11/subtasks', cookie, {
+      method: 'POST',
+      body: JSON.stringify({
+        trackerId: 5,
+        changes: [
+          { key: 'issue[subject]', values: ['Runtime subtask'] },
+          { key: 'issue[custom_field_values][12]', values: ['MB'] },
+        ],
+      }),
+    }),
+  );
+  assert.deepEqual(subtask.task.parent, { id: 11 });
   const projects = await body(
     await call(
       '/api/projects/explorer?onlyMine=true&includeInactive=false&createdSince=2026-10-01&projectIds=1',

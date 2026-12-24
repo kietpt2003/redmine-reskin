@@ -13,9 +13,10 @@ import { TimeLogDialog } from '../calendar/TimeLogDialog';
 import { useI18n, type Notice } from '../i18n';
 import { Icon } from '../Icon';
 import { tone } from '../issueTone';
-import { IssueLink, NewSubtaskLink, ProjectLink } from '../RedmineLink';
+import { IssueLink, ProjectLink } from '../RedmineLink';
 import { asApiError, loadExplorer } from '../transport';
 import { readFavorites, toggleFavorite } from './favorites';
+import { SubtaskDialog } from './SubtaskDialog';
 import {
   buildTree,
   filterTree,
@@ -90,6 +91,7 @@ export function ProjectExplorer({
   });
   const [editing, setEditing] = useState<number | null>(null);
   const [logging, setLogging] = useState<ExplorerTask | null>(null);
+  const [addingTo, setAddingTo] = useState<ExplorerTask | null>(null);
   const request = useRef<AbortController | null>(null);
 
   const load = useCallback(
@@ -171,6 +173,19 @@ export function ProjectExplorer({
     );
   }
 
+  function addSubtask(parentId: number, task: ExplorerTask) {
+    // Redmine lists the newest issue first.
+    setLoaded(
+      (prev) => prev && { ...prev, data: { ...prev.data, tasks: [task, ...prev.data.tasks] } },
+    );
+    setOpen((prev) => {
+      const except = new Set(prev.except);
+      if (prev.all) except.delete(`t-${parentId}`);
+      else except.add(`t-${parentId}`);
+      return { ...prev, except };
+    });
+  }
+
   const tree = useMemo(
     () =>
       loaded
@@ -240,13 +255,14 @@ export function ProjectExplorer({
                 <span className="task-hours" title={m.hoursLogged}>
                   {(task.spent_hours ?? 0).toFixed(1)}h
                 </span>
-                <NewSubtaskLink
-                  projectId={task.project.id}
-                  parentId={task.id}
+                <button
+                  type="button"
                   className="issue-tag gray"
+                  aria-label={m.addSubtask(task.id)}
+                  onClick={() => setAddingTo(task)}
                 >
-                  + Subtask ↗
-                </NewSubtaskLink>
+                  + Subtask
+                </button>
                 <button
                   type="button"
                   className="issue-tag gray"
@@ -456,6 +472,25 @@ export function ProjectExplorer({
               text: (m) => (issue ? m.issueUpdated(editing) : m.issueSavedSync(editing)),
             });
             setEditing(null);
+          }}
+        />
+      )}
+      {addingTo && (
+        <SubtaskDialog
+          parent={addingTo}
+          onExpired={onExpired}
+          onClose={() => setAddingTo(null)}
+          onReload={() => {
+            setAddingTo(null);
+            void load(scope, favorites);
+          }}
+          onSaved={({ id, task }) => {
+            if (task) addSubtask(addingTo.id, task);
+            setNotice({
+              text: (m) =>
+                task ? m.subtaskCreated(id, addingTo.id) : m.subtaskCreatedSync(id, addingTo.id),
+            });
+            setAddingTo(null);
           }}
         />
       )}

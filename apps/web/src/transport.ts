@@ -13,6 +13,9 @@ import type {
   TimeLogSave,
   ExplorerData,
   ExplorerQuery,
+  SubtaskForm,
+  SubtaskInput,
+  SubtaskSave,
 } from '../../../packages/contracts/src';
 
 export type AuthTransport = {
@@ -136,6 +139,25 @@ export const calendar: CalendarTransport = isDesktop
       complete: (id) => calendarRequest(`issues/${id}/complete`, 'POST', {}),
       timeLogForm: (id) => calendarRequest(`issues/${id}/time-log`),
       logTime: (id, input) => calendarRequest(`issues/${id}/time-log`, 'POST', input),
+    };
+
+export type SubtaskTransport = {
+  /** Without a tracker, Redmine picks the project's first one. */
+  form(parentId: number, trackerId: number | null): Promise<SubtaskForm>;
+  create(parentId: number, input: SubtaskInput): Promise<SubtaskSave>;
+};
+
+export const subtasks: SubtaskTransport = isDesktop
+  ? {
+      form: (parentId, trackerId) => native('subtask_form', { parentId, trackerId }),
+      create: (parentId, input) => native('subtask_create', { parentId, input }),
+    }
+  : {
+      form: (parentId, trackerId) =>
+        calendarRequest(
+          `issues/${parentId}/subtasks${trackerId === null ? '' : `?trackerId=${trackerId}`}`,
+        ),
+      create: (parentId, input) => calendarRequest(`issues/${parentId}/subtasks`, 'POST', input),
     };
 
 /** Aborting stops the web request; on desktop a newer load replaces the running one. */

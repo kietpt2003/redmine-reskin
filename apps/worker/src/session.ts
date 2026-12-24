@@ -121,7 +121,9 @@ export class RedmineSessionObject {
         };
         result = await api.explorer(query);
       } else {
-        const match = /^\/api\/issues\/(\d+)(?:\/(editor|complete|time-log))?$/.exec(url.pathname);
+        const match = /^\/api\/issues\/(\d+)(?:\/(editor|complete|time-log|subtasks))?$/.exec(
+          url.pathname,
+        );
         if (!match) return json({ code: 'INVALID_INPUT', message: 'API không tồn tại.' }, 404);
         const id = positiveId(match[1]);
         const action = match[2] ?? '';
@@ -135,6 +137,11 @@ export class RedmineSessionObject {
           result = await api.timeLogForm(id);
         else if (action === 'time-log' && request.method === 'POST')
           result = await api.logTime(id, await requestJson(request));
+        else if (action === 'subtasks' && request.method === 'GET') {
+          const tracker = url.searchParams.get('trackerId');
+          result = await api.subtaskForm(id, tracker === null ? null : positiveId(tracker));
+        } else if (action === 'subtasks' && request.method === 'POST')
+          result = await api.createSubtask(id, await requestJson(request));
         else return json({ code: 'INVALID_INPUT', message: 'Phương thức không được hỗ trợ.' }, 405);
       }
       await this.state.storage.put('session', client.snapshot(session.expiresAt));

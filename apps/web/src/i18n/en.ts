@@ -216,4 +216,17 @@ export const en: Messages = {
     'No favorite projects yet. Turn off Only Favorite Projects, then select the star next to a project.',
   noProjects: 'No projects to show with the current filters.',
   issueSavedSync: (id) => `Issue #${id} saved. Select Sync to reload the data.`,
+
+  // New subtask
+  addSubtask: (id) => `Create subtask for issue #${id}`,
+  newSubtask: 'Create subtask',
+  openInRedmine: 'Open in Redmine',
+  loadingSubtask: 'Loading the subtask form…',
+  parentNotAllowed: 'This tracker does not allow a parent issue. Choose another tracker.',
+  createSubtask: 'Create subtask',
+  creating: 'Creating…',
+  closeAndSync: 'Close and sync',
+  subtaskCreated: (id, parent) => `Subtask #${id} created under issue #${parent}.`,
+  subtaskCreatedSync: (id, parent) =>
+    `Subtask #${id} created under issue #${parent}. Select Sync to reload the data.`,
 };

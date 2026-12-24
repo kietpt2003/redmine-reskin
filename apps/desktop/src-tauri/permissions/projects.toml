@@ -1,4 +1,10 @@
 [[permission]]
 identifier = "allow-projects"
-description = "Allow the local main window to read visible projects and tasks and open them in the browser."
-commands.allow = ["explorer_load", "open_project", "open_new_subtask"]
+description = "Allow the local main window to read visible projects and tasks, create subtasks, and open them in the browser."
+commands.allow = [
+  "explorer_load",
+  "open_project",
+  "open_new_subtask",
+  "subtask_form",
+  "subtask_create",
+]

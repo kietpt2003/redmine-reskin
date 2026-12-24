@@ -1,11 +1,26 @@
 import type {
+  FieldChange,
   Issue,
   IssueEditor,
   IssueField,
   IssueUpdate,
+  SubtaskForm,
 } from '../../../packages/contracts/src/index.ts';
 import { fail, exactKeys, record } from './errors.ts';
-import { document, elements, named, byId, attr, has, text, ancestors } from './html.ts';
+import {
+  document,
+  elements,
+  named,
+  byId,
+  attr,
+  has,
+  text,
+  ancestors,
+  type Element,
+  type Node,
+} from './html.ts';
+export const TRACKER = 'issue[tracker_id]';
+export const PARENT = 'issue[parent_issue_id]';
 const fields = new Set([
   'subject',
   'description',
@@ -34,25 +49,21 @@ const labels: Record<string, string> = {
   category_id: 'Danh mục',
   fixed_version_id: 'Phiên bản',
 };
-export function parseEditor(html: string, issue: Issue): { editor: IssueEditor; token: string } {
-  const doc = document(html);
-  const form = byId(doc, 'issue-form');
-  if (!form || form.tagName !== 'form')
-    fail('PERMISSION_DENIED', 'Bạn không có quyền sửa issue này.');
-  const token = attr(named(form, 'authenticity_token'), 'value');
-  const lock = attr(named(form, 'issue[lock_version]'), 'value');
-  if (!token || lock === undefined) fail('UNEXPECTED_RESPONSE');
+const hasRequiredClass = (e: Element) => (attr(e, 'class') ?? '').split(/\s+/).includes('required');
+/** `creating` also reads the tracker and the required marks of Redmine's new issue form. */
+function parseFields(doc: Node, form: Element, creating: boolean): IssueField[] {
   const labelsById = new Map(
-    elements(doc, (e) => e.tagName === 'label').map((e) => [
-      attr(e, 'for'),
-      text(e).trim().replace(/\*$/, '').trim(),
-    ]),
+    elements(doc, (e) => e.tagName === 'label').map((e) => [attr(e, 'for'), e]),
   );
   const result: IssueField[] = [];
   for (const node of elements(form, (e) => ['input', 'select', 'textarea'].includes(e.tagName))) {
     const key = attr(node, 'name') ?? '';
     const short = /^issue\[([^\]]+)\]$/.exec(key)?.[1];
-    if (!((short && fields.has(short)) || /^issue\[custom_field_values\]\[\d+\](\[\])?$/.test(key)))
+    if (!(
+      (short && fields.has(short)) ||
+      (creating && key === TRACKER) ||
+      /^issue\[custom_field_values\]\[\d+\](\[\])?$/.test(key)
+    ))
       continue;
     if (
       has(node, 'disabled') ||
@@ -78,17 +89,63 @@ export function parseEditor(html: string, issue: Issue): { editor: IssueEditor; 
       );
       if (!values.length && !multiple && options[0]) values = [options[0].value];
     } else values = [kind === 'textarea' ? text(node) : (attr(node, 'value') ?? '')];
+    const label = labelsById.get(attr(node, 'id'));
+    // Redmine marks required fields only in the label.
+    const marked =
+      creating && (short === 'subject' || (label && elements(label, hasRequiredClass).length > 0));
     result.push({
       key,
-      label: labelsById.get(attr(node, 'id')) || labels[short ?? ''] || 'Trường tùy chỉnh',
+      label:
+        text(label).trim().replace(/\*$/, '').trim() || labels[short ?? ''] || 'Trường tùy chỉnh',
       kind,
       multiple,
-      required:
-        has(node, 'required') || (attr(node, 'class') ?? '').split(/\s+/).includes('required'),
+      required: marked || has(node, 'required') || hasRequiredClass(node),
       values,
       options,
     });
   }
+  return result;
+}
+export function parseSubtask(html: string, parent: Issue): { form: SubtaskForm; token: string } {
+  const doc = document(html);
+  const form = byId(doc, 'issue-form');
+  if (!form || form.tagName !== 'form')
+    fail('PERMISSION_DENIED', 'Bạn không có quyền tạo issue trong dự án này.');
+  const token = attr(named(form, 'authenticity_token'), 'value');
+  const all = parseFields(doc, form, true);
+  const tracker = all.find((f) => f.key === TRACKER);
+  const trackerId = Number(tracker?.values[0]);
+  if (!token || !tracker || !Number.isSafeInteger(trackerId) || trackerId <= 0)
+    fail('UNEXPECTED_RESPONSE');
+  const parentAllowed =
+    elements(
+      form,
+      (e) =>
+        e.tagName === 'input' &&
+        attr(e, 'name') === PARENT &&
+        !has(e, 'disabled') &&
+        !has(e, 'readonly'),
+    ).length > 0;
+  return {
+    form: {
+      parent,
+      parentAllowed,
+      trackerId,
+      trackers: tracker.options,
+      fields: all.filter((f) => f !== tracker),
+    },
+    token,
+  };
+}
+export function parseEditor(html: string, issue: Issue): { editor: IssueEditor; token: string } {
+  const doc = document(html);
+  const form = byId(doc, 'issue-form');
+  if (!form || form.tagName !== 'form')
+    fail('PERMISSION_DENIED', 'Bạn không có quyền sửa issue này.');
+  const token = attr(named(form, 'authenticity_token'), 'value');
+  const lock = attr(named(form, 'issue[lock_version]'), 'value');
+  if (!token || lock === undefined) fail('UNEXPECTED_RESPONSE');
+  const result = parseFields(doc, form, false);
   if (!result.length) fail('PERMISSION_DENIED');
   return { editor: { issue, lockVersion: lock, fields: result }, token };
 }
@@ -96,10 +153,16 @@ export function validateUpdate(input: unknown, editor: IssueEditor): asserts inp
   exactKeys(input, ['lockVersion', 'changes']);
   if (typeof input.lockVersion !== 'string') fail('INVALID_INPUT');
   if (input.lockVersion !== editor.lockVersion) fail('CONFLICT');
-  if (!Array.isArray(input.changes) || !input.changes.length || input.changes.length > 100)
-    fail('INVALID_INPUT');
+  if (!Array.isArray(input.changes) || !input.changes.length) fail('INVALID_INPUT');
+  validateFields(input.changes, editor.fields);
+}
+export function validateFields(
+  changes: unknown,
+  fields: IssueField[],
+): asserts changes is FieldChange[] {
+  if (!Array.isArray(changes) || changes.length > 100) fail('INVALID_INPUT');
   const seen = new Set();
-  for (const change of input.changes) {
+  for (const change of changes) {
     exactKeys(change, ['key', 'values']);
     if (
       typeof change.key !== 'string' ||
@@ -109,7 +172,7 @@ export function validateUpdate(input: unknown, editor: IssueEditor): asserts inp
     )
       fail('INVALID_INPUT');
     seen.add(change.key);
-    const field = editor.fields.find((f) => f.key === change.key);
+    const field = fields.find((f) => f.key === change.key);
     if (!field) fail('VALIDATION_FAILED', 'Trường không được phép sửa trong workflow hiện tại.');
     if (change.values.length > 100 || (!field.multiple && change.values.length !== 1))
       fail('INVALID_INPUT');
