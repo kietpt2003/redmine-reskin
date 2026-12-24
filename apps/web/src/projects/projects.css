@@ -209,6 +209,10 @@ button.tree-toggle:hover {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+.task-row .issue-assignee {
+  flex-shrink: 0;
+  max-width: 140px;
+}
 .task-subject {
   flex: 1;
   min-width: 0;

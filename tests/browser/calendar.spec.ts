@@ -345,6 +345,24 @@ test('an unconfirmed time log cannot be resent; the calendar is reloaded instead
 
 const showRows = (page: Page) => page.getByLabel('Kiểu hiển thị').selectOption('rows');
 
+test('the assignee comes before the issue number, and an unassigned issue shows none', async ({
+  page,
+}) => {
+  await setup(page);
+  const card = page.locator('[data-entry="1"]');
+  await expect(card.getByRole('link')).toHaveText('Demo User #11 · Calendar task 11');
+  await page.route(/\/api\/issues\/\d+$/, (r) =>
+    r.fulfill({
+      json: issue(Number(r.request().url().split('/').at(-1)), { assigned_to: null }),
+    }),
+  );
+  await showRows(page);
+  await expect(page.locator('[data-span="1"] .trace-label')).toContainText('Demo User #11');
+  await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+  await expect(page.locator('[data-span="1"]')).toContainText('Calendar task 11');
+  await expect(page.locator('.issue-assignee')).toHaveCount(0);
+});
+
 test('weekdays run across by default, and all seven fit the default desktop window', async ({
   page,
 }) => {

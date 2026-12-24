@@ -8,6 +8,7 @@ import type {
 } from '../../../../packages/contracts/src';
 import { useI18n, type Notice } from '../i18n';
 import { asApiError, calendar, team } from '../transport';
+import { Assignee } from '../Assignee';
 import { IssueLink } from '../RedmineLink';
 import { tone } from '../issueTone';
 import { IssueEditor, type EditMode } from './IssueEditor';
@@ -416,7 +417,7 @@ export function Calendar({
         </div>
         {id ? (
           <IssueLink id={id} className={`entry-subject ${closed ? 'closed' : ''}`}>
-            #{id} · {issue?.subject ?? 'Issue'}
+            <Assignee person={issue?.assigned_to} />#{id} · {issue?.subject ?? 'Issue'}
           </IssueLink>
         ) : (
           <strong className="entry-subject">{m.projectTimeLog}</strong>

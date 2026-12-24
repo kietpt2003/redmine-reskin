@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Issue, TimeEntry } from '../../../../packages/contracts/src';
+import { Assignee } from '../Assignee';
 import { useI18n } from '../i18n';
 import { Water } from './Water';
 
@@ -68,7 +69,7 @@ export function DayTrace({
                   className="trace-span"
                   data-span={entry.id}
                   aria-expanded={opened === entry.id}
-                  title={`${name} · ${m.number(entry.hours)}h${progress}`}
+                  title={`${issue?.assigned_to ? `${issue.assigned_to.name} · ` : ''}${name} · ${m.number(entry.hours)}h${progress}`}
                   onClick={() => onToggle(entry.id)}
                 >
                   <span
@@ -85,7 +86,10 @@ export function DayTrace({
                         side === 'after' ? 0 : percent(scale - (side === 'before' ? start : end)),
                     }}
                   >
-                    <span>{name}</span>
+                    <span>
+                      <Assignee person={issue?.assigned_to} />
+                      {name}
+                    </span>
                     <small>
                       {m.number(entry.hours)}h{progress}
                     </small>

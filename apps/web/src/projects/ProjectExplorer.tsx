@@ -13,6 +13,7 @@ import { TimeLogDialog } from '../calendar/TimeLogDialog';
 import { useI18n, type Notice } from '../i18n';
 import { Icon } from '../Icon';
 import { tone } from '../issueTone';
+import { Assignee } from '../Assignee';
 import { IssueLink, ProjectLink } from '../RedmineLink';
 import { asApiError, loadExplorer } from '../transport';
 import { readFavorites, toggleFavorite } from './favorites';
@@ -243,6 +244,7 @@ export function ProjectExplorer({
           <li key={task.id} data-task={task.id}>
             <div className="task-row">
               {renderToggle(key, `issue #${task.id}`, task.subtasks.length > 0)}
+              <Assignee person={task.assigned_to} />
               <IssueLink id={task.id} className={`task-id ${closed ? 'closed' : ''}`}>
                 #<Highlight text={String(task.id)} query={shownTaskQuery} />
               </IssueLink>

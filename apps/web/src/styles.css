@@ -418,6 +418,18 @@ input::placeholder {
 input:disabled {
   background: var(--tint);
 }
+/* Inline-block keeps the strike-through of a closed issue off the name. */
+.issue-assignee {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  font-size: 11px;
+  font-weight: 600;
+  color: #456071;
+}
 .username-field {
   margin-bottom: 19px;
   display: flex;

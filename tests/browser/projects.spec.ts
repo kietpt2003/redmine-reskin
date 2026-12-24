@@ -332,12 +332,36 @@ test('an unconfirmed subtask cannot be sent twice', async ({ page }) => {
   expect(posts).toBe(1);
 });
 
+test('the assignee comes before the issue number', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/projects/explorer?*', (r) =>
+    r.fulfill({
+      json: {
+        ...data,
+        tasks: [task(31, 3, { assigned_to: { id: 43, name: 'An Tran' } }), task(32, 3)],
+      },
+    }),
+  );
+  await page.getByRole('button', { name: 'Đồng bộ' }).click();
+  await page.getByRole('searchbox', { name: 'Tìm issue' }).fill('3');
+  await expect(page.locator('[data-task="31"] .task-row')).toContainText('An Tran #31');
+  await expect(page.locator('[data-task="32"] .issue-assignee')).toHaveCount(0);
+});
+
 test('a long subject never pushes the task buttons out of the project', async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 800 });
   await setup(page);
   await page.route('**/api/projects/explorer?*', (r) =>
     r.fulfill({
-      json: { ...data, tasks: [task(21, 2, { subject: 'A very long subject '.repeat(12) })] },
+      json: {
+        ...data,
+        tasks: [
+          task(21, 2, {
+            subject: 'A very long subject '.repeat(12),
+            assigned_to: { id: 43, name: 'A very long person name '.repeat(4) },
+          }),
+        ],
+      },
     }),
   );
   await page.getByRole('button', { name: 'Đồng bộ' }).click();
