@@ -4,6 +4,7 @@ use redmine_core::{CalendarMonth, CompletionResult, Issue, IssueEditor, IssueSav
 use redmine_core::{ExplorerData, ExplorerQuery};
 use redmine_core::{FieldOption, ReportOptions, ReportQuery, TimeReport};
 use redmine_core::{SubtaskForm, SubtaskInput, SubtaskSave};
+use redmine_core::{TaskOptions, TaskPage, TaskQuery};
 use redmine_core::{TimeLogForm, TimeLogInput, TimeLogSave};
 use std::sync::Arc;
 use tauri::State;
@@ -62,7 +63,7 @@ async fn auth_logout(auth: State<'_, NativeAuth>) -> Result<AuthStatus, ApiError
     })
 }
 
-/// Reports can be slow: the session lock is released so they do not block other commands.
+/// Reports and task lists can be slow: the session lock is released so they do not block other commands.
 async fn report_session(auth: &NativeAuth) -> Result<Arc<RedmineSession>, ApiError> {
     auth.0
         .lock()
@@ -111,6 +112,27 @@ async fn report_time(
 ) -> Result<TimeReport, ApiError> {
     let client = report_session(&auth).await?;
     report_result(&auth, &client, client.time_report(&query).await).await
+}
+
+#[tauri::command]
+async fn task_options(auth: State<'_, NativeAuth>) -> Result<TaskOptions, ApiError> {
+    let client = report_session(&auth).await?;
+    report_result(&auth, &client, client.task_options().await).await
+}
+
+#[tauri::command]
+async fn task_filter_options(
+    key: String,
+    auth: State<'_, NativeAuth>,
+) -> Result<Vec<FieldOption>, ApiError> {
+    let client = report_session(&auth).await?;
+    report_result(&auth, &client, client.task_filter_options(&key).await).await
+}
+
+#[tauri::command]
+async fn task_list(query: TaskQuery, auth: State<'_, NativeAuth>) -> Result<TaskPage, ApiError> {
+    let client = report_session(&auth).await?;
+    report_result(&auth, &client, client.tasks(&query).await).await
 }
 
 #[tauri::command]
@@ -298,6 +320,9 @@ pub fn run() {
             report_options,
             report_filter_options,
             report_time,
+            task_options,
+            task_filter_options,
+            task_list,
             calendar_month,
             calendar_issue,
             calendar_issue_editor,

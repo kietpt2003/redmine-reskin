@@ -5,8 +5,10 @@ pub use reports::*;
 mod projects;
 pub use projects::*;
 mod subtasks;
+mod tasks;
 use serde::{Deserialize, Serialize};
 pub use subtasks::*;
+pub use tasks::*;
 use ts_rs::TS;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 

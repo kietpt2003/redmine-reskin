@@ -2,7 +2,7 @@ use super::calendar::validation_error;
 use super::*;
 use redmine_core::*;
 use scraper::ElementRef;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 impl RedmineSession {
     /// Reads the choices from Redmine's own report page, so they follow the account's permissions.
@@ -12,19 +12,7 @@ impl RedmineSession {
     }
 
     pub async fn report_filter_options(&self, key: &str) -> Result<Vec<FieldOption>, ApiError> {
-        if !valid_report_key(key) {
-            return Err(ApiError::new(ErrorCode::InvalidInput));
-        }
-        let mut target = self.endpoint("queries/filter");
-        target
-            .query_pairs_mut()
-            .append_pair("type", "TimeEntryQuery")
-            .append_pair("name", key);
-        let response = self.get(target).await?;
-        let body = self.authenticated_body(response).await?;
-        serde_json::from_str(&body)
-            .map(|values| choices(&values))
-            .map_err(|_| ApiError::new(ErrorCode::UnexpectedResponse))
+        filter_choices(self, "TimeEntryQuery", key).await
     }
 
     pub async fn time_report(&self, query: &ReportQuery) -> Result<TimeReport, ApiError> {
@@ -52,6 +40,40 @@ impl RedmineSession {
     }
 }
 
+/// Choices Redmine keeps out of its filter page, such as the users.
+pub(super) async fn filter_choices(
+    session: &RedmineSession,
+    query: &str,
+    key: &str,
+) -> Result<Vec<FieldOption>, ApiError> {
+    if !valid_report_key(key) {
+        return Err(ApiError::new(ErrorCode::InvalidInput));
+    }
+    let mut target = session.endpoint("queries/filter");
+    target
+        .query_pairs_mut()
+        .append_pair("type", query)
+        .append_pair("name", key);
+    let response = session.get(target).await?;
+    let body = session.authenticated_body(response).await?;
+    serde_json::from_str(&body)
+        .map(|values| choices(&values))
+        .map_err(|_| ApiError::new(ErrorCode::UnexpectedResponse))
+}
+
+/// The value of `var name = ...;`: Redmine puts its filters only in the page's script.
+pub(super) fn script_value(doc: &Html, name: &str) -> Option<Value> {
+    let start = format!("var {name}");
+    doc.select(&selector("script")).find_map(|script| {
+        let code = script.text().collect::<String>();
+        let (_, rest) = code.split_once(&start)?;
+        serde_json::Deserializer::from_str(rest.trim_start().strip_prefix('=')?)
+            .into_iter::<Value>()
+            .next()?
+            .ok()
+    })
+}
+
 fn text(node: ElementRef) -> String {
     let text = node.text().collect::<String>();
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -62,7 +84,7 @@ fn unexpected() -> ApiError {
 }
 
 /// Redmine sends choices as "name" or ["name", "value", group].
-fn choices(values: &Value) -> Vec<FieldOption> {
+pub(super) fn choices(values: &Value) -> Vec<FieldOption> {
     let option = |item: &Value| {
         let (label, value) = match item {
             Value::Array(pair) => (pair.first()?, pair.get(1)?),
@@ -100,19 +122,9 @@ fn parse_options(html: &str) -> Result<ReportOptions, ApiError> {
             })
             .collect()
     };
-    // The filters are only in the page's script: var availableFilters = {...};
-    let available = doc
-        .select(&selector("script"))
-        .find_map(|script| {
-            let code = script.text().collect::<String>();
-            let (_, rest) = code.split_once("var availableFilters")?;
-            let (_, json) = rest.split_once('=')?;
-            serde_json::Deserializer::from_str(json)
-                .into_iter::<Map<String, Value>>()
-                .next()?
-                .ok()
-        })
-        .ok_or_else(unexpected)?;
+    let Some(Value::Object(available)) = script_value(&doc, "availableFilters") else {
+        return Err(unexpected());
+    };
     let filters = available
         .iter()
         .filter(|(key, _)| valid_report_key(key))

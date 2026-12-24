@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-tasks"
+description = "Allow the local main window to read task lists."
+commands.allow = ["task_options", "task_filter_options", "task_list"]

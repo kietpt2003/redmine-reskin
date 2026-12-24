@@ -372,6 +372,8 @@ async fn calendar_routes_require_session_and_mutations_require_exact_origin() {
         "/api/calendar?month=2026-12",
         "/api/reports/time/options",
         "/api/reports/time/options/user_id",
+        "/api/tasks/options",
+        "/api/tasks/options/author_id",
         "/api/issues/11",
         "/api/issues/11/editor",
         "/api/issues/11/time-log",
@@ -388,6 +390,7 @@ async fn calendar_routes_require_session_and_mutations_require_exact_origin() {
     }
     for (method, path) in [
         (Method::POST, "/api/reports/time"),
+        (Method::POST, "/api/tasks"),
         (Method::POST, "/api/issues/11/complete"),
         (Method::POST, "/api/issues/11/time-log"),
         (Method::POST, "/api/issues/11/subtasks"),

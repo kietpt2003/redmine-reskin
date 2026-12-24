@@ -12,6 +12,7 @@ use redmine_core::{CalendarMonth, CompletionResult, Issue, IssueEditor, IssueSav
 use redmine_core::{ExplorerData, ExplorerQuery, business_error};
 use redmine_core::{FieldOption, ReportOptions, ReportQuery, TimeReport};
 use redmine_core::{SubtaskForm, SubtaskInput, SubtaskSave};
+use redmine_core::{TaskOptions, TaskPage, TaskQuery};
 use redmine_core::{TimeLogForm, TimeLogInput, TimeLogSave};
 use std::{
     collections::HashMap,
@@ -207,6 +208,9 @@ pub fn api_router(state: AppState) -> Router {
             "/api/reports/time/options/{key}",
             get(report_filter_options),
         )
+        .route("/api/tasks", post(tasks))
+        .route("/api/tasks/options", get(task_options))
+        .route("/api/tasks/options/{key}", get(task_filter_options))
         .route("/api/issues/{id}", get(issue).patch(update_issue))
         .route("/api/issues/{id}/editor", get(issue_editor))
         .route("/api/issues/{id}/complete", post(complete_issue))
@@ -404,6 +408,42 @@ async fn time_report(
         .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
     let Json(query) = input.map_err(|_| ApiError::new(ErrorCode::InvalidInput))?;
     session_result(&state, &headers, client.time_report(&query).await).await
+}
+
+async fn task_options(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<TaskOptions>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    session_result(&state, &headers, client.task_options().await).await
+}
+
+async fn task_filter_options(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(key): Path<String>,
+) -> Result<Json<Vec<FieldOption>>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    session_result(&state, &headers, client.task_filter_options(&key).await).await
+}
+
+async fn tasks(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    input: Result<Json<TaskQuery>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<TaskPage>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    let Json(query) = input.map_err(|_| ApiError::new(ErrorCode::InvalidInput))?;
+    session_result(&state, &headers, client.tasks(&query).await).await
 }
 
 async fn issue(

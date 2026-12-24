@@ -77,6 +77,9 @@ impl RedmineSession {
         if response.url().path().trim_end_matches('/') == "/login" {
             return Err(ApiError::new(ErrorCode::SessionExpired));
         }
+        if response.status() == StatusCode::UNPROCESSABLE_ENTITY {
+            return Err(json_error(&read_body(response).await?));
+        }
         check_status(response.status())?;
         let body = read_limited(response, MAX_JSON).await?;
         serde_json::from_str(&body).map_err(|_| ApiError::new(ErrorCode::UnexpectedResponse))
@@ -689,6 +692,21 @@ pub(super) fn validate_fields(
         }
     }
     Ok(())
+}
+
+/// Redmine explains a rejected API request as {"errors": ["..."]}.
+fn json_error(body: &str) -> ApiError {
+    #[derive(Deserialize)]
+    struct Errors {
+        errors: Vec<String>,
+    }
+    match serde_json::from_str::<Errors>(body) {
+        Ok(Errors { errors }) if !errors.is_empty() => business_error(
+            ErrorCode::ValidationFailed,
+            &errors.join("; ").chars().take(1500).collect::<String>(),
+        ),
+        _ => ApiError::new(ErrorCode::ValidationFailed),
+    }
 }
 
 pub(super) fn validation_error(body: &str) -> ApiError {

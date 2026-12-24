@@ -37,3 +37,17 @@ export type SubtaskForm = { parent: Issue,
 parentAllowed: boolean, trackerId: number, trackers: Array<FieldOption>, fields: Array<IssueField>, };
 export type SubtaskInput = { trackerId: number, changes: Array<FieldChange>, };
 export type SubtaskSave = { id: number, task: ExplorerTask | null, };
+export type TaskFilter = { key: string, label: string, kind: string, group: string, remote: boolean, options: Array<FieldOption>, };
+export type TaskOperators = { kind: string, operators: Array<FieldOption>, };
+export type TaskOptions = { filters: Array<TaskFilter>, operators: Array<TaskOperators>, projects: Array<FieldOption>, };
+export type TaskQuery = { 
+/**
+ * Keeps tasks matching any of these RELATIONS; empty for all tasks.
+ */
+related: Array<string>, filters: Array<ReportCondition>, sort: string, 
+/**
+ * The previous page's `next`; empty for the first page.
+ */
+offsets: Array<number | null>, };
+export type Task = { id: number, subject: string, project: NamedId, tracker: NamedId, status: NamedId, priority: NamedId | null, author: NamedId | null, assigned_to: NamedId | null, done_ratio: number, start_date: string | null, due_date: string | null, created_on: string, updated_on: string, };
+export type TaskPage = { tasks: Array<Task>, total: number | null, next: Array<number | null>, };

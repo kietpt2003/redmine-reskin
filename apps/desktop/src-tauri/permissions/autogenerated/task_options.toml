@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-task-options"
+description = "Enables the task_options command without any pre-configured scope."
+commands.allow = ["task_options"]
+
+[[permission]]
+identifier = "deny-task-options"
+description = "Denies the task_options command without any pre-configured scope."
+commands.deny = ["task_options"]
