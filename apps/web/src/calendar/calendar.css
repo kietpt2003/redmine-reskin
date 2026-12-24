@@ -718,9 +718,6 @@ textarea:focus-visible {
     gap: 6px;
     font-size: 8px;
   }
-  .sidebar .nav-item.unavailable {
-    display: none;
-  }
   .calendar-page {
     padding: 24px 12px;
   }

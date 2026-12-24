@@ -20,6 +20,9 @@ import type {
   SubtaskForm,
   SubtaskInput,
   SubtaskSave,
+  TaskOptions,
+  TaskPage,
+  TaskQuery,
 } from '../../../packages/contracts/src';
 
 export type AuthTransport = {
@@ -142,6 +145,25 @@ export const reports: ReportTransport = isDesktop
       filterOptions: (key) => calendarRequest(`reports/time/options/${encodeURIComponent(key)}`),
       // Only reads; POST carries the nested filters.
       generate: (query) => calendarRequest('reports/time', 'POST', query),
+    };
+
+export type TaskTransport = {
+  options(): Promise<TaskOptions>;
+  filterOptions(key: string): Promise<FieldOption[]>;
+  list(query: TaskQuery): Promise<TaskPage>;
+};
+
+export const tasks: TaskTransport = isDesktop
+  ? {
+      options: () => native('task_options'),
+      filterOptions: (key) => native('task_filter_options', { key }),
+      list: (query) => native('task_list', { query }),
+    }
+  : {
+      options: () => calendarRequest('tasks/options'),
+      filterOptions: (key) => calendarRequest(`tasks/options/${encodeURIComponent(key)}`),
+      // Only reads; POST carries the nested filters.
+      list: (query) => calendarRequest('tasks', 'POST', query),
     };
 
 export const calendar: CalendarTransport = isDesktop

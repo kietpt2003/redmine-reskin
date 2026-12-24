@@ -590,16 +590,6 @@ input#username {
 .nav-item > span {
   font-size: 18px;
 }
-.nav-item.unavailable {
-  color: #c3dcea;
-}
-.nav-item small {
-  margin-left: auto;
-  font-size: 8px;
-  border: 1px solid #c3dcea80;
-  border-radius: 3px;
-  padding: 2px 5px;
-}
 .sidebar-bottom {
   margin-top: auto;
   padding: 25px 7px 0;

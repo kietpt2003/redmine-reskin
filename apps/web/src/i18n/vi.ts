@@ -62,7 +62,6 @@ export const vi = {
   projects: 'Dự án',
   tasks: 'Công việc',
   time: 'Thời gian',
-  soon: 'Sắp có',
   companyRedmine: 'Redmine công ty',
   openOriginal: 'Mở trang gốc',
   overviewEyebrow: 'KHỞI ĐẦU MỚI, CÔNG VIỆC QUEN THUỘC',
@@ -79,7 +78,7 @@ export const vi = {
   nextCaps: 'TIẾP THEO',
   nextTitle: 'Một nơi cho mọi công việc.',
   nextText:
-    'Dự án, công việc và lịch làm việc sẽ được bổ sung ở giai đoạn tiếp theo. Bạn có thể tiếp tục làm việc trên Redmine hiện tại.',
+    'Calendar, dự án, công việc và báo cáo thời gian đã có ở thanh bên. Những việc khác bạn vẫn làm trên Redmine gốc.',
   goToRedmine: 'Đến Redmine công ty',
   sessionFooter: 'Phiên được giữ trong ứng dụng; mật khẩu không được lưu.',
 
@@ -211,6 +210,44 @@ export const vi = {
     m: 'tháng này',
     lm: 'tháng trước',
   } as Record<string, string>,
+
+  // Tasks
+  tasksEyebrow: 'CÔNG VIỆC CỦA BẠN',
+  tasksText: 'Mặc định là các issue đang mở liên quan đến bạn trên mọi dự án.',
+  relatedToMe: 'Liên quan đến tôi',
+  relations: {
+    assigned_to_id: 'Được giao cho tôi',
+    author_id: 'Tôi tạo',
+    watcher_id: 'Tôi theo dõi',
+  },
+  relatedHint: 'Hiện issue khớp ít nhất một mục đang chọn.',
+  allTasksHint: 'Đang bỏ chọn cả ba: hiện mọi issue bạn được xem.',
+  allFilters: (count: number) => `Tất cả bộ lọc của Redmine (${count})`,
+  mainFilters: 'Chung',
+  activeFilters: 'Bộ lọc đang dùng',
+  addValue: 'Thêm giá trị…',
+  chooseValue: 'Chọn giá trị…',
+  removeValue: (value: string, name: string) => `Bỏ ${value} khỏi ${name}`,
+  numberOfDays: 'Số ngày',
+  sortBy: 'Sắp xếp',
+  taskSorts: {
+    'updated_on:desc': 'Cập nhật mới nhất',
+    'updated_on:asc': 'Cập nhật cũ nhất',
+    'created_on:desc': 'Tạo mới nhất',
+    'created_on:asc': 'Tạo cũ nhất',
+  } as Record<string, string>,
+  filtersChanged: 'Bộ lọc đã đổi, chưa áp dụng.',
+  applyFilters: 'Áp dụng',
+  loadingTasks: 'Đang tải công việc từ Redmine…',
+  taskTotal: (shown: number, total: number) =>
+    `Đang hiện ${number(shown)} / ${number(total)} issue`,
+  taskTable: 'Danh sách công việc',
+  updated: 'Cập nhật',
+  actions: 'Thao tác',
+  overdue: 'Quá hạn',
+  noTasks: 'Không có issue nào khớp bộ lọc.',
+  loadingMore: 'Đang tải thêm…',
+  filtersUsed: (count: number) => `${count} đang dùng`,
 
   // Projects
   expand: 'Mở rộng',

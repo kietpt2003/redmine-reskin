@@ -1,0 +1,260 @@
+.tasks-page fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tasks-page legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 650;
+  color: #527286;
+}
+.tasks-page :is(fieldset, details) label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.tasks-page input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #087da5;
+}
+.tasklist-relations label {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.tasks-page .tasklist-relations label:has(:checked) {
+  background: var(--tint);
+  border-color: #8cc8de;
+  font-weight: 600;
+}
+.tasklist-relations small {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: #617e91;
+}
+.tasklist-filter-panel {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.tasklist-filter-panel summary {
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.tasklist-filter-panel details {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border-radius: 6px;
+}
+.tasklist-filter-panel summary small {
+  margin-left: 8px;
+  padding: 1px 8px;
+  font-size: 11px;
+  color: #1b6591;
+  background: #eaf5fd;
+  border: 1px solid #bad9ed;
+  border-radius: 20px;
+}
+.tasklist-filter-panel details > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px 18px;
+  margin-top: 12px;
+}
+.tasklist-filter-panel label {
+  overflow-wrap: anywhere;
+}
+.tasks-page .report-values {
+  flex-wrap: wrap;
+}
+.tasks-page .report-values > :is(select, input) {
+  flex: 1 1 130px;
+}
+.report-values .filter-value {
+  flex: 0 1 auto;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: #1b6591;
+  background: #eaf5fd;
+  border: 1px solid #bad9ed;
+  border-radius: 20px;
+}
+.tasks-page .report-actions {
+  align-items: center;
+}
+.tasklist-changed {
+  font-size: 12px;
+  color: #8c5c0b;
+}
+.tasklist-count {
+  margin: 18px 0 0;
+  font-size: 13px;
+  color: #527286;
+}
+.tasks-page .tasklist-count + .report-result {
+  margin-top: 8px;
+}
+/* Fits the desktop window: a table that scrolls sideways can catch the trackpad on macOS. */
+.tasks-page .report-result :is(th, td) {
+  padding: 12px 9px;
+  text-align: left;
+}
+.tasks-page .report-result tbody :is(th, td),
+.tasks-page .report-result td:last-child {
+  font-weight: 400;
+  color: var(--ink);
+}
+.tasks-page .report-result table {
+  /* Collapsed borders do not move with the sticky column. */
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.tasks-page .report-result tr > :first-child {
+  /* Stays above the progress bars that scroll under it. */
+  z-index: 1;
+}
+.tasks-page .report-result tbody th {
+  min-width: 190px;
+  white-space: normal;
+}
+.tasks-page .tasklist-subject {
+  font-weight: 600;
+}
+.tasks-page .tasklist-subject:hover,
+.tasklist-meta a:hover {
+  text-decoration: underline;
+}
+.tasklist-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 12px;
+  color: #617e91;
+}
+.tasklist-person {
+  min-width: 90px;
+  white-space: normal;
+}
+.tasks-page .tasklist-meta .issue-tag {
+  flex: none;
+  max-width: 100%;
+}
+.tasklist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.tasks-page .issue-tag {
+  font-size: 11px;
+}
+/* The same green charge as the Calendar trace. */
+.tasklist-progress {
+  position: relative;
+  width: 78px;
+  height: 24px;
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  color: #176343;
+  background: linear-gradient(var(--charge), var(--charge)) no-repeat 0 / var(--level) 100% white;
+  border: 1px solid #5fb878;
+  border-radius: 5px;
+}
+.tasklist-progress::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: -5px;
+  width: 4px;
+  height: 10px;
+  background: #5fb878;
+  border-radius: 0 2px 2px 0;
+}
+.tasks-page .report-result td.tasklist-late {
+  letter-spacing: -0.3px;
+  font-weight: 600;
+  color: #a03845;
+}
+.tasklist-late small {
+  display: block;
+  font-weight: 400;
+}
+.tasklist-coming {
+  --row: 72px;
+  height: calc(var(--rows) * var(--row));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: repeating-linear-gradient(
+    white 0 calc(var(--row) - 1px),
+    #e3eef5 calc(var(--row) - 1px) var(--row)
+  );
+}
+.tasklist-coming p {
+  position: sticky;
+  top: 50vh;
+  padding: 24px 0;
+  font-size: 13px;
+  color: #617e91;
+}
+.tasklist-more {
+  margin-top: 16px;
+  text-align: center;
+}
+@media (min-width: 1100px) {
+  /* The columns always fit, so no inner scroller can catch the wheel instead of the page. */
+  .tasks-page .report-result {
+    overflow: clip;
+  }
+  .tasks-page .report-result table {
+    table-layout: fixed;
+  }
+  .tasks-page .report-result :is(th, td) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .tasks-page .report-result td:is(:nth-child(6), :nth-child(7)) {
+    padding-right: 0;
+    white-space: nowrap;
+  }
+  .tasks-page .report-result thead th:nth-child(2),
+  .tasks-page .report-result thead th:nth-child(3),
+  .tasks-page .report-result thead th:nth-child(6),
+  .tasks-page .report-result thead th:nth-child(7),
+  .tasks-page .report-result thead th:nth-child(8) {
+    width: 94px;
+  }
+  .tasks-page .report-result thead th:nth-child(4) {
+    width: 72px;
+  }
+  .tasks-page .report-result thead th:nth-child(5) {
+    width: 104px;
+  }
+}
+@media (max-width: 700px) {
+  .tasks-page .report-result tbody th {
+    min-width: 180px;
+  }
+  .tasklist-filter-panel details > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
