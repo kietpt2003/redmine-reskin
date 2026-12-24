@@ -60,7 +60,7 @@ export const en: Messages = {
   companyRedmineCaps: 'COMPANY REDMINE',
   fixedServer: 'Fixed',
   username: 'Username',
-  usernamePlaceholder: 'Redmine username',
+  usernamePlaceholder: 'first.last',
   password: 'Password',
   passwordPlaceholder: 'Enter your password',
   showPassword: 'Show password',

@@ -11,6 +11,12 @@ import { ProjectExplorer } from './projects/ProjectExplorer';
 import { TaskList } from './tasks/TaskList';
 import { TimeReport } from './report/TimeReport';
 
+/** Company accounts all end with this; people only type the part before it. */
+const DOMAIN = '@estuary.solutions';
+/** A pasted or autofilled address must not get the domain twice. */
+const localPart = (value: string) =>
+  value.trimEnd().toLowerCase().endsWith(DOMAIN) ? value.trimEnd().slice(0, -DOMAIN.length) : value;
+
 const REDMINE_URL = 'https://redmine.estuary.solutions/';
 
 function ExternalLink({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -107,7 +113,9 @@ export function App() {
       usernameRef.current?.focus();
       return;
     }
-    const credentials = { username: username.trim(), password };
+    const name = username.trim();
+    // Another address is sent as typed.
+    const credentials = { username: name.includes('@') ? name : name + DOMAIN, password };
     try {
       await perform(() => auth.login(credentials));
     } finally {
@@ -354,20 +362,24 @@ export function App() {
           </div>
           <form onSubmit={(event) => void login(event)} aria-busy={busy}>
             <label htmlFor="username">{m.username}</label>
-            <input
-              ref={usernameRef}
-              id="username"
-              name="username"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              maxLength={256}
-              placeholder={m.usernamePlaceholder}
-              required
-              disabled={busy}
-            />
+            <div className="username-field">
+              <input
+                ref={usernameRef}
+                id="username"
+                name="username"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={username}
+                onChange={(event) => setUsername(localPart(event.target.value))}
+                aria-describedby={username.includes('@') ? undefined : 'username-domain'}
+                maxLength={236}
+                placeholder={m.usernamePlaceholder}
+                required
+                disabled={busy}
+              />
+              {!username.includes('@') && <span id="username-domain">{DOMAIN}</span>}
+            </div>
             <label htmlFor="password">{m.password}</label>
             <div className="password-field">
               <input

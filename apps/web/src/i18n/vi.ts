@@ -43,7 +43,7 @@ export const vi = {
   companyRedmineCaps: 'REDMINE CÔNG TY',
   fixedServer: 'Cố định',
   username: 'Tên đăng nhập',
-  usernamePlaceholder: 'Tên đăng nhập Redmine',
+  usernamePlaceholder: 'ten.ho',
   password: 'Mật khẩu',
   passwordPlaceholder: 'Nhập mật khẩu của bạn',
   showPassword: 'Hiện mật khẩu',

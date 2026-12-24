@@ -22,7 +22,7 @@ test('login submits only credentials, clears password and restores session on re
   await page.route('**/api/auth/login', async (route) => {
     calls++;
     expect(route.request().postDataJSON()).toEqual({
-      username: 'demo.user',
+      username: 'demo.user@estuary.solutions',
       password: ' password&= ',
     });
     await route.fulfill({ json: connected });
@@ -38,6 +38,40 @@ test('login submits only credentials, clears password and restores session on re
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: connected }));
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Xin chào, Demo User.' })).toBeVisible();
+});
+
+test('the company domain is filled in, and a full address is never given it twice', async ({
+  page,
+}) => {
+  await initial(page);
+  const sent: string[] = [];
+  await page.route('**/api/auth/login', (route) => {
+    sent.push(route.request().postDataJSON().username);
+    return route.fulfill({ status: 401, json: { code: 'INVALID_CREDENTIALS', message: 'Sai.' } });
+  });
+  const name = page.getByLabel('Tên đăng nhập', { exact: true });
+  const domain = page.locator('#username-domain');
+  await expect(domain).toHaveText('@estuary.solutions');
+  await expect(name).toHaveAccessibleDescription('@estuary.solutions');
+  // One field to look at: both parts are equally high.
+  expect((await domain.boundingBox())?.height).toBe((await name.boundingBox())?.height);
+  for (const [typed, shown] of [
+    ['demo.user', 'demo.user'],
+    ['demo.user@Estuary.Solutions ', 'demo.user'],
+    ['guest@example.com', 'guest@example.com'],
+  ]) {
+    await name.fill(typed);
+    await expect(name).toHaveValue(shown);
+    await expect(domain).toHaveCount(shown.includes('@') ? 0 : 1);
+    await page.getByLabel('Mật khẩu', { exact: true }).fill('secret');
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page.getByLabel('Mật khẩu', { exact: true })).toHaveValue('');
+  }
+  expect(sent).toEqual([
+    'demo.user@estuary.solutions',
+    'demo.user@estuary.solutions',
+    'guest@example.com',
+  ]);
 });
 
 test('wrong password shows the server error and allows a retry without retaining password', async ({
