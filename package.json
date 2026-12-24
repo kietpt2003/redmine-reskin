@@ -1,6 +1,6 @@
 {
   "name": "redmine-reskin",
-  "version": "0.1.0",
+  "version": "0.1.4",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,7 +12,7 @@
     "dev:web": "vite --config apps/web/vite.config.ts",
     "dev:api": "cargo run -p web-gateway",
     "dev:desktop": "tauri dev --config apps/desktop/src-tauri/tauri.conf.json",
-    "build:web": "npm run typecheck && vite build --config apps/web/vite.config.ts",
+    "build:web": "npm run typecheck && node scripts/sync-contributors.mjs --optional && vite build --config apps/web/vite.config.ts",
     "build:desktop": "tauri build --config apps/desktop/src-tauri/tauri.conf.json",
     "preview": "vite preview --config apps/web/vite.config.ts",
     "typecheck": "tsc --noEmit -p apps/web/tsconfig.json",
@@ -26,6 +26,7 @@
     "check:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
     "probe:redmine": "cargo run -p redmine-client --bin probe-redmine",
     "tauri": "tauri",
+    "contributors": "node scripts/sync-contributors.mjs",
     "icons": "node scripts/sync-brand.mjs",
     "cloudflare:login": "node scripts/cloudflare.mjs login",
     "cloudflare:whoami": "node scripts/cloudflare.mjs whoami",
