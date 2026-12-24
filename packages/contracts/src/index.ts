@@ -24,3 +24,10 @@ export type ProjectItem = { id: number, name: string, parent: ParentRef | null, 
 export type ExplorerTask = { id: number, subject: string, project: NamedId, parent: ParentRef | null, tracker: NamedId, status: NamedId, assigned_to: NamedId | null, spent_hours: number | null, };
 export type ExplorerQuery = { onlyMine: boolean, includeInactive: boolean, createdSince: string | null, projectIds: Array<number> | null, };
 export type ExplorerData = { projects: Array<ProjectItem>, tasks: Array<ExplorerTask>, };
+export type SubtaskForm = { parent: Issue, 
+/**
+ * False when this tracker or the user's role cannot set a parent issue.
+ */
+parentAllowed: boolean, trackerId: number, trackers: Array<FieldOption>, fields: Array<IssueField>, };
+export type SubtaskInput = { trackerId: number, changes: Array<FieldChange>, };
+export type SubtaskSave = { id: number, task: ExplorerTask | null, };
