@@ -45,6 +45,21 @@ export function toCondition(kind: string, filter: ReportCondition): ReportCondit
   return { ...filter, values: values.map((value) => value.trim()) };
 }
 
+export const conditionsOf = (options: TaskOptions, filters: ReportCondition[]) =>
+  filters.flatMap((filter) => {
+    const config = options.filters.find(({ key }) => key === filter.key);
+    return config ? [toCondition(config.kind, filter)] : [];
+  });
+
+export function newCondition(
+  options: TaskOptions,
+  key: string,
+  labels: Record<string, string>,
+): ReportCondition {
+  const kind = options.filters.find((filter) => filter.key === key)?.kind ?? '';
+  return { key, operator: operatorsFor(options, kind, labels)[0].value, values: [] };
+}
+
 /** Open tasks assigned to, written by or watched by the signed-in user. */
 export const defaultQuery = (available: TaskFilter[]): TaskQuery => ({
   related: [...RELATIONS],

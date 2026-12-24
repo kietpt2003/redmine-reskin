@@ -8,7 +8,6 @@ import {
 } from 'react';
 import type {
   ApiError,
-  FieldOption,
   Issue,
   ReportCondition,
   Task,
@@ -21,20 +20,17 @@ import { useI18n, type Notice } from '../i18n';
 import { Icon } from '../Icon';
 import { tone } from '../issueTone';
 import { IssueLink, ProjectLink } from '../RedmineLink';
-import { isList } from '../report/filters';
 import { asApiError, tasks as transport } from '../transport';
 import {
+  conditionsOf,
   defaultQuery,
-  grouped,
-  operatorsFor,
+  newCondition,
   PAGE,
   RELATIONS,
-  toCondition,
   type Relation,
 } from './filters';
-import { FilterRow } from './FilterRow';
+import { FilterFields, useFilterChoices } from './FilterFields';
 import '../calendar/calendar.css';
-import '../report/report.css';
 import './tasks.css';
 
 const SORTS = ['updated_on:desc', 'updated_on:asc', 'created_on:desc', 'created_on:asc'];
@@ -48,8 +44,6 @@ export function TaskList({ onExpired }: { onExpired(error: ApiError): void }) {
   // What the form shows; `applied` is what the list was loaded with.
   const [query, setQuery] = useState<TaskQuery | null>(null);
   const [applied, setApplied] = useState<TaskQuery | null>(null);
-  // Choices Redmine sends only on request; null when they could not be loaded.
-  const [choices, setChoices] = useState<Record<string, FieldOption[] | null>>({});
   const [list, setList] = useState<{
     tasks: Task[];
     total: number;
@@ -63,7 +57,6 @@ export function TaskList({ onExpired }: { onExpired(error: ApiError): void }) {
   const [logging, setLogging] = useState<Task | null>(null);
   // Only the newest list is shown, and nothing after the tab is closed.
   const latest = useRef(0);
-  const requested = useRef(new Set<string>());
 
   const failed = useCallback(
     (failure: unknown) => {
@@ -135,28 +128,14 @@ export function TaskList({ onExpired }: { onExpired(error: ApiError): void }) {
     };
   }, [revision, reset, failed]);
 
-  const configOf = (key: string) => options?.filters.find((filter) => filter.key === key);
-
-  useEffect(() => {
-    for (const { key } of query?.filters ?? []) {
-      const config = options?.filters.find((filter) => filter.key === key);
-      // A failed load is only repeated by its own button.
-      if (!config?.remote || !isList(config.kind) || choices[key] !== undefined) continue;
-      if (requested.current.has(key)) continue;
-      requested.current.add(key);
-      transport
-        .filterOptions(key)
-        .then((result) => setChoices((prev) => ({ ...prev, [key]: result })))
-        .catch((failure: unknown) => {
-          requested.current.delete(key);
-          setChoices((prev) => ({ ...prev, [key]: null }));
-          failed(failure);
-        });
-    }
-  }, [query, options, choices, failed]);
-
+  const [choices, retry] = useFilterChoices(
+    options,
+    query?.filters,
+    transport.filterOptions,
+    failed,
+  );
   const conditions = (filters: ReportCondition[]) =>
-    filters.map((filter) => toCondition(configOf(filter.key)!.kind, filter));
+    options ? conditionsOf(options, filters) : [];
   const changed =
     !!query &&
     !!applied &&
@@ -181,15 +160,13 @@ export function TaskList({ onExpired }: { onExpired(error: ApiError): void }) {
   }
 
   function toggleFilter(key: string) {
-    const config = configOf(key);
-    if (!query || !options || !config) return;
+    if (!query || !options) return;
     if (query.filters.some((filter) => filter.key === key))
       return setQuery({ ...query, filters: query.filters.filter((filter) => filter.key !== key) });
-    const [operator] = operatorsFor(options, config.kind, m.operators);
     setQuery({
       ...query,
       related: query.related.filter((item) => item !== key),
-      filters: [...query.filters, { key, operator: operator.value, values: [] }],
+      filters: [...query.filters, newCondition(options, key, m.operators)],
     });
   }
 
@@ -325,7 +302,7 @@ export function TaskList({ onExpired }: { onExpired(error: ApiError): void }) {
         </button>
       </div>
       {options && query && (
-        <form className="report-form" onSubmit={submit}>
+        <form className="report-form filter-form" onSubmit={submit}>
           <fieldset className="tasklist-relations">
             <legend>{m.relatedToMe}</legend>
             {RELATIONS.map((key) => (
@@ -340,58 +317,19 @@ export function TaskList({ onExpired }: { onExpired(error: ApiError): void }) {
             ))}
             <small>{query.related.length ? m.relatedHint : m.allTasksHint}</small>
           </fieldset>
-          <details className="tasklist-filter-panel">
-            <summary>{m.allFilters(options.filters.length)}</summary>
-            {grouped(options.filters).map(([group, filters]) => {
-              const name = group || m.mainFilters;
-              const used = filters.filter(({ key }) =>
-                query.filters.some((filter) => filter.key === key),
-              ).length;
-              return (
-                <details key={group}>
-                  <summary>
-                    {name} ({filters.length}){used > 0 && <small>{m.filtersUsed(used)}</small>}
-                  </summary>
-                  <div role="group" aria-label={name}>
-                    {filters.map(({ key, label }) => (
-                      <label key={key}>
-                        <input
-                          type="checkbox"
-                          checked={query.filters.some((filter) => filter.key === key)}
-                          onChange={() => toggleFilter(key)}
-                        />
-                        {label}
-                      </label>
-                    ))}
-                  </div>
-                </details>
-              );
-            })}
-          </details>
-          <ul className="report-filters" aria-label={m.activeFilters}>
-            {query.filters.map((filter) => {
-              const config = configOf(filter.key);
-              return (
-                config && (
-                  <FilterRow
-                    key={filter.key}
-                    filter={filter}
-                    config={config}
-                    options={options}
-                    choices={config.remote ? choices[filter.key] : config.options}
-                    onChange={(next) =>
-                      setQuery({
-                        ...query,
-                        filters: query.filters.map((item) => (item.key === next.key ? next : item)),
-                      })
-                    }
-                    onRemove={() => toggleFilter(filter.key)}
-                    onRetry={() => setChoices(({ [filter.key]: _, ...rest }) => rest)}
-                  />
-                )
-              );
-            })}
-          </ul>
+          <FilterFields
+            options={options}
+            filters={query.filters}
+            choices={choices}
+            onToggle={toggleFilter}
+            onChange={(next) =>
+              setQuery({
+                ...query,
+                filters: query.filters.map((item) => (item.key === next.key ? next : item)),
+              })
+            }
+            onRetry={retry}
+          />
           <div className="report-actions">
             <select
               aria-label={m.sortBy}
@@ -409,7 +347,7 @@ export function TaskList({ onExpired }: { onExpired(error: ApiError): void }) {
               ))}
             </select>
             {changed && (
-              <span className="tasklist-changed" role="status">
+              <span className="filters-changed" role="status">
                 {m.filtersChanged}
               </span>
             )}

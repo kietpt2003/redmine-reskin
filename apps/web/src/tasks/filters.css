@@ -1,0 +1,96 @@
+/* Redmine's filters, shared by the Tasks tab and the team Calendar. */
+.filter-form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.filter-form legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 650;
+  color: #527286;
+}
+.filter-form :is(fieldset, details) label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.filter-form input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #087da5;
+}
+.filter-panel {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.filter-panel summary {
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.filter-panel details {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border-radius: 6px;
+}
+.filter-panel summary small {
+  margin-left: 8px;
+  padding: 1px 8px;
+  font-size: 11px;
+  color: #1b6591;
+  background: #eaf5fd;
+  border: 1px solid #bad9ed;
+  border-radius: 20px;
+}
+.filter-panel details > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px 18px;
+  margin-top: 12px;
+}
+.filter-panel label {
+  overflow-wrap: anywhere;
+}
+.filter-form .report-values {
+  flex-wrap: wrap;
+}
+.filter-form .report-values > :is(select, input) {
+  flex: 1 1 130px;
+}
+.report-values .filter-value {
+  flex: 0 1 auto;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: #1b6591;
+  background: #eaf5fd;
+  border: 1px solid #bad9ed;
+  border-radius: 20px;
+}
+.filter-form .report-actions {
+  align-items: center;
+}
+.filters-changed {
+  font-size: 12px;
+  color: #8c5c0b;
+}
+@media (max-width: 700px) {
+  .filter-panel details > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

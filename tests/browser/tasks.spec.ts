@@ -99,7 +99,7 @@ async function setup(page: Page) {
 }
 /** The filters start folded: first the whole panel, then each of Redmine's groups. */
 async function unfold(page: Page) {
-  const panel = page.locator('.tasklist-filter-panel');
+  const panel = page.locator('.filter-panel');
   await panel.locator('> summary').click();
   for (const group of await panel.locator('details > summary').all()) await group.click();
 }

@@ -43,7 +43,7 @@
   flex: 1;
   min-width: 0;
 }
-.report-page .report-values input {
+.report-form .report-values input {
   height: 42px;
   margin: 0;
   font-size: 13px;
@@ -57,7 +57,7 @@
   width: 220px;
   margin-right: auto;
 }
-.report-page .button .icon {
+:is(.report-page, .report-form) .button .icon {
   width: 16px;
   height: 16px;
 }
