@@ -8,6 +8,7 @@ import { Intro, shouldShowIntro } from './intro/Intro';
 import { appVersion } from './version';
 import { Calendar } from './calendar/Calendar';
 import { ProjectExplorer } from './projects/ProjectExplorer';
+import { TimeReport } from './report/TimeReport';
 
 const REDMINE_URL = 'https://redmine.estuary.solutions/';
 
@@ -52,7 +53,7 @@ export function App() {
   const [showPassword, setShowPassword] = useState(false);
   const operation = useRef(false);
   const usernameRef = useRef<HTMLInputElement>(null);
-  const [tab, setTab] = useState<'overview' | 'calendar' | 'projects'>('overview');
+  const [tab, setTab] = useState<'overview' | 'calendar' | 'projects' | 'time'>('overview');
   const [calendarBusy, setCalendarBusy] = useState(false);
   const calendarExpired = useCallback((problem: ApiError) => {
     setError(problem);
@@ -167,11 +168,15 @@ export function App() {
               {m.tasks}
               <small>{m.soon}</small>
             </span>
-            <span className="nav-item unavailable">
+            <button
+              type="button"
+              disabled={calendarBusy}
+              onClick={() => setTab('time')}
+              className={`nav-item ${tab === 'time' ? 'selected' : ''}`}
+            >
               <Icon name="clock" />
               {m.time}
-              <small>{m.soon}</small>
-            </span>
+            </button>
           </nav>
           <div className="sidebar-bottom">
             <span className="connection-dot" />
@@ -199,6 +204,8 @@ export function App() {
             <Calendar onExpired={calendarExpired} onBusy={setCalendarBusy} />
           ) : tab === 'projects' ? (
             <ProjectExplorer key={profile.id} userId={profile.id} onExpired={calendarExpired} />
+          ) : tab === 'time' ? (
+            <TimeReport key={profile.id} onExpired={calendarExpired} />
           ) : (
             <main className="dashboard">
               <span className="eyebrow">{m.overviewEyebrow}</span>
