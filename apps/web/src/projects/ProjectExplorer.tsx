@@ -10,6 +10,7 @@ import {
 import type { ApiError, ExplorerData, ExplorerTask } from '../../../../packages/contracts/src';
 import { IssueEditor } from '../calendar/IssueEditor';
 import { TimeLogDialog } from '../calendar/TimeLogDialog';
+import { useI18n, type Notice } from '../i18n';
 import { Icon } from '../Icon';
 import { tone } from '../issueTone';
 import { IssueLink, NewSubtaskLink, ProjectLink } from '../RedmineLink';
@@ -63,6 +64,7 @@ export function ProjectExplorer({
   userId: number;
   onExpired(error: ApiError): void;
 }) {
+  const { m, serverText } = useI18n();
   const [favorites, setFavorites] = useState(() => readFavorites(userId));
   const [scope, setScope] = useState<Scope>(() =>
     remembered?.userId === userId
@@ -77,8 +79,8 @@ export function ProjectExplorer({
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [favoriteError, setFavoriteError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [favoriteError, setFavoriteError] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [projectQuery, setProjectQuery] = useState('');
   const [taskQuery, setTaskQuery] = useState('');
   // Nodes are closed until opened; a search opens every match.
@@ -139,7 +141,7 @@ export function ProjectExplorer({
     const next = { ...scope, ...change };
     remembered = { userId, scope: next };
     setScope(next);
-    setNotice('');
+    setNotice(null);
     const ids = readFavorites(userId);
     setFavorites(ids);
     void load(next, ids);
@@ -149,10 +151,10 @@ export function ProjectExplorer({
     try {
       const next = toggleFavorite(userId, id);
       setFavorites(next);
-      setFavoriteError('');
+      setFavoriteError(false);
       if (scope.favoritesOnly) void load(scope, next);
     } catch {
-      setFavoriteError('Không lưu được dự án yêu thích trên máy này. Vui lòng thử lại.');
+      setFavoriteError(true);
     }
   }
 
@@ -211,7 +213,7 @@ export function ProjectExplorer({
         type="button"
         className={`tree-toggle ${expanded ? 'open' : ''}`}
         aria-expanded={expanded}
-        aria-label={`${expanded ? 'Thu gọn' : 'Mở rộng'} ${label}`}
+        aria-label={`${expanded ? m.collapse : m.expand} ${label}`}
         onClick={() => toggle(key)}
       />
     );
@@ -235,7 +237,7 @@ export function ProjectExplorer({
               <span className="task-meta">
                 <span className={`issue-tag ${tone(task.tracker.name)}`}>{task.tracker.name}</span>
                 <span className={`issue-tag ${tone(task.status.name)}`}>{task.status.name}</span>
-                <span className="task-hours" title="Giờ đã log">
+                <span className="task-hours" title={m.hoursLogged}>
                   {(task.spent_hours ?? 0).toFixed(1)}h
                 </span>
                 <NewSubtaskLink
@@ -248,15 +250,15 @@ export function ProjectExplorer({
                 <button
                   type="button"
                   className="issue-tag gray"
-                  aria-label={`Sửa issue #${task.id}`}
+                  aria-label={m.editIssue(task.id)}
                   onClick={() => setEditing(task.id)}
                 >
-                  Sửa
+                  {m.edit}
                 </button>
                 <button
                   type="button"
                   className="issue-tag log-time"
-                  aria-label={`Log time issue #${task.id}`}
+                  aria-label={m.logTimeIssue(task.id)}
                   onClick={() => setLogging(task)}
                 >
                   + Log time
@@ -279,13 +281,13 @@ export function ProjectExplorer({
         return (
           <li key={node.id} className="project-node" data-project={node.id}>
             <div className="project-row">
-              {renderToggle(key, `dự án ${node.name}`, !empty)}
+              {renderToggle(key, m.projectNamed(node.name), !empty)}
               <button
                 type="button"
                 className={`favorite ${favorite ? 'on' : ''}`}
                 aria-pressed={favorite}
-                aria-label={`Yêu thích dự án ${node.name}`}
-                title={favorite ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}
+                aria-label={m.favoriteProject(node.name)}
+                title={favorite ? m.removeFavorite : m.addFavorite}
                 onClick={() => changeFavorite(node.id)}
               >
                 {favorite ? '★' : '☆'}
@@ -297,7 +299,7 @@ export function ProjectExplorer({
                 </ProjectLink>{' '}
                 <Highlight text={node.name} query={shownProjectQuery} />
               </span>
-              <span className="task-count">{stats.byProject.get(node.id) ?? 0} task</span>
+              <span className="task-count">{m.taskCount(stats.byProject.get(node.id) ?? 0)}</span>
             </div>
             {!empty && isOpen(key) && (
               <div className="project-body">
@@ -312,21 +314,21 @@ export function ProjectExplorer({
   );
 
   const filters: { key: keyof Scope; label: string; title: string }[] = [
-    { key: 'onlyMine', label: 'Only My Tasks', title: 'Chỉ issue được giao cho bạn' },
+    { key: 'onlyMine', label: 'Only My Tasks', title: m.onlyMineHint },
     {
       key: 'recentOnly',
       label: 'Created: Last 2 Months',
-      title: 'Issue được tạo trong hai tháng gần nhất',
+      title: m.recentHint,
     },
     {
       key: 'includeInactive',
       label: 'Include Inactive Projects',
-      title: 'Gồm cả dự án đã đóng hoặc lưu trữ mà bạn được xem',
+      title: m.inactiveHint,
     },
     {
       key: 'favoritesOnly',
       label: '★ Only Favorite Projects',
-      title: 'Dự án yêu thích và các dự án con, lưu trên máy này',
+      title: m.favoritesHint,
     },
   ];
 
@@ -334,23 +336,23 @@ export function ProjectExplorer({
     <main className="calendar-page explorer-page">
       <div className="calendar-title">
         <div>
-          <span className="eyebrow">DỰ ÁN VÀ CÔNG VIỆC</span>
-          <h1>Dự án</h1>
+          <span className="eyebrow">{m.projectsEyebrow}</span>
+          <h1>{m.projects}</h1>
         </div>
         <button
           type="button"
           className="button calendar-primary"
           disabled={loading}
           onClick={() => {
-            setNotice('');
+            setNotice(null);
             void load(scope, favorites);
           }}
         >
           {loading ? <span className="spinner" /> : <Icon name="refresh" />}
-          Đồng bộ
+          {m.sync}
         </button>
       </div>
-      <div className="explorer-filters" role="group" aria-label="Bộ lọc dự án">
+      <div className="explorer-filters" role="group" aria-label={m.projectFilters}>
         {filters.map(({ key, label, title }) => (
           <label key={key} title={title}>
             <input
@@ -365,15 +367,15 @@ export function ProjectExplorer({
       <div className="explorer-search">
         <input
           type="search"
-          aria-label="Tìm dự án"
-          placeholder="Tìm tên hoặc #ID dự án…"
+          aria-label={m.findProject}
+          placeholder={m.findProjectPlaceholder}
           value={projectQuery}
           onChange={(event) => search('project', event.target.value)}
         />
         <input
           type="search"
-          aria-label="Tìm issue"
-          placeholder="Tìm tiêu đề hoặc #ID issue…"
+          aria-label={m.findIssue}
+          placeholder={m.findTaskPlaceholder}
           value={taskQuery}
           onChange={(event) => search('task', event.target.value)}
         />
@@ -381,10 +383,10 @@ export function ProjectExplorer({
       <div className="explorer-status">
         <span role="status">
           {loading
-            ? 'Đang tải dự án và issue từ Redmine…'
+            ? m.loadingProjects
             : loaded
-              ? `${stats.tasks.toLocaleString('vi-VN')} task · ${stats.projects} dự án · đồng bộ lúc ${loaded.at.toLocaleTimeString('vi-VN')}`
-              : 'Chưa có dữ liệu'}
+              ? m.explorerStats(stats.tasks, stats.projects, m.clock(loaded.at))
+              : m.noData}
         </span>
         <button
           type="button"
@@ -392,32 +394,32 @@ export function ProjectExplorer({
           disabled={!visible.length}
           onClick={() => setOpen({ all: false, except: new Set() })}
         >
-          Thu gọn tất cả
+          {m.collapseAll}
         </button>
       </div>
       {notice && (
         <p className="calendar-notice" role="status">
-          {notice}
+          {notice.text(m)}
         </p>
       )}
       {favoriteError && (
         <div className="alert" role="alert">
-          {favoriteError}
+          {m.favoriteFailed}
         </div>
       )}
       {error && (
         <div className="alert" role="alert">
-          {error}{' '}
+          {serverText(error)}{' '}
           <button type="button" className="text-button" onClick={() => void load(scope, favorites)}>
-            Thử lại
+            {m.retry}
           </button>
         </div>
       )}
-      <section className="explorer-tree" aria-label="Cây dự án" aria-busy={loading}>
+      <section className="explorer-tree" aria-label={m.projectTree} aria-busy={loading}>
         {loading ? (
           <div className="explorer-empty">
             <span className="spinner" />
-            <p>Có thể mất một lúc nếu phạm vi lọc có nhiều issue.</p>
+            <p>{m.slowLoad}</p>
           </div>
         ) : visible.length ? (
           renderProjects(visible)
@@ -425,12 +427,12 @@ export function ProjectExplorer({
           loaded && (
             <p className="explorer-empty">
               {projectQuery.trim() || taskQuery.trim()
-                ? 'Không tìm thấy dữ liệu phù hợp.'
+                ? m.noMatches
                 : loaded.scope.favoritesOnly
                   ? favorites.length
-                    ? 'Không có dự án yêu thích nào khớp bộ lọc hiện tại.'
-                    : 'Chưa có dự án yêu thích. Tắt Only Favorite Projects rồi bấm ngôi sao cạnh dự án.'
-                  : 'Không có dự án để hiển thị với bộ lọc hiện tại.'}
+                    ? m.noFavoriteMatches
+                    : m.noFavorites
+                  : m.noProjects}
             </p>
           )
         )}
@@ -450,11 +452,9 @@ export function ProjectExplorer({
                 tracker: issue.tracker,
                 assigned_to: issue.assigned_to,
               }));
-            setNotice(
-              issue
-                ? `Đã cập nhật issue #${editing}.`
-                : `Đã lưu issue #${editing}. Bấm Đồng bộ để tải lại dữ liệu.`,
-            );
+            setNotice({
+              text: (m) => (issue ? m.issueUpdated(editing) : m.issueSavedSync(editing)),
+            });
             setEditing(null);
           }}
         />
@@ -476,9 +476,9 @@ export function ProjectExplorer({
               ...task,
               spent_hours: (task.spent_hours ?? 0) + hours,
             }));
-            setNotice(
-              `Đã log ${hours.toLocaleString('vi-VN')}h cho issue #${logging.id} ngày ${date.split('-').reverse().join('/')}.`,
-            );
+            setNotice({
+              text: (m) => m.timeLogged(hours, logging.id, date.split('-').reverse().join('/')),
+            });
             setLogging(null);
           }}
         />

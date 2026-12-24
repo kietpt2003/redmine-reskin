@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useI18n } from './i18n';
 import { isDesktop, openIssue, openNewSubtask, openProject } from './transport';
 
 const REDMINE = 'https://redmine.estuary.solutions';
@@ -12,6 +13,7 @@ function RedmineLink({
   className,
   children,
 }: LinkProps & { path: string; open(): Promise<void> }) {
+  const { m } = useI18n();
   const [failed, setFailed] = useState(false);
   return (
     <>
@@ -29,7 +31,7 @@ function RedmineLink({
       >
         {children}
       </a>
-      {failed && <small role="alert">Không mở được trình duyệt.</small>}
+      {failed && <small role="alert">{m.browserFailed}</small>}
     </>
   );
 }

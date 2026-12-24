@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ApiError, TimeLogForm, TimeLogSave } from '../../../../packages/contracts/src';
+import { useI18n } from '../i18n';
 import { asApiError, calendar } from '../transport';
-
-const hoursText = (hours: number) =>
-  new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(hours);
 
 export function TimeLogDialog({
   id,
@@ -25,6 +23,7 @@ export function TimeLogDialog({
   onSaved(result: TimeLogSave, date: string, hours: number): void;
   onExpired(error: ApiError): void;
 }) {
+  const { m, serverText } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const operation = useRef(false);
   const [form, setForm] = useState<TimeLogForm | null>(null);
@@ -121,24 +120,24 @@ export function TimeLogDialog({
         {subject && <p className="muted">{subject}</p>}
         {error && (
           <div className="alert" role="alert">
-            {error}{' '}
+            {serverText(error)}{' '}
             {!form && (
               <button
                 type="button"
                 className="text-button"
                 onClick={() => setRevision((v) => v + 1)}
               >
-                Thử lại
+                {m.retry}
               </button>
             )}
           </div>
         )}
-        {!form && !error && <p role="status">Đang tải danh sách hoạt động…</p>}
+        {!form && !error && <p role="status">{m.loadingActivities}</p>}
         {form && (
           <div className="editor-fields">
             <div className="time-log-row">
               <div>
-                <label htmlFor="time-log-date">Ngày</label>
+                <label htmlFor="time-log-date">{m.date}</label>
                 <input
                   id="time-log-date"
                   type="date"
@@ -149,7 +148,7 @@ export function TimeLogDialog({
                 />
               </div>
               <div>
-                <label htmlFor="time-log-hours">Số giờ</label>
+                <label htmlFor="time-log-hours">{m.hours}</label>
                 <input
                   id="time-log-hours"
                   type="number"
@@ -163,11 +162,9 @@ export function TimeLogDialog({
                 />
               </div>
             </div>
-            {logged !== null && (
-              <p className="time-log-hint">Ngày này đã log {hoursText(logged)} / 8h.</p>
-            )}
+            {logged !== null && <p className="time-log-hint">{m.dayLogged(logged)}</p>}
             <div>
-              <label htmlFor="time-log-activity">Hoạt động</label>
+              <label htmlFor="time-log-activity">{m.activity}</label>
               <select
                 id="time-log-activity"
                 required
@@ -175,7 +172,7 @@ export function TimeLogDialog({
                 value={activity}
                 onChange={(event) => setActivity(event.target.value)}
               >
-                <option value="">Chọn hoạt động</option>
+                <option value="">{m.chooseActivity}</option>
                 {form.activities.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
@@ -184,7 +181,7 @@ export function TimeLogDialog({
               </select>
             </div>
             <div>
-              <label htmlFor="time-log-comments">Ghi chú</label>
+              <label htmlFor="time-log-comments">{m.comments}</label>
               <textarea
                 id="time-log-comments"
                 rows={3}
@@ -199,7 +196,7 @@ export function TimeLogDialog({
         <div className="calendar-toolbar editor-actions">
           {uncertain ? (
             <button type="button" className="button calendar-primary" onClick={onReload}>
-              Đóng và tải lại lịch
+              {m.closeAndReload}
             </button>
           ) : (
             <>
@@ -209,10 +206,10 @@ export function TimeLogDialog({
                 disabled={saving}
                 onClick={onClose}
               >
-                Hủy
+                {m.cancel}
               </button>
               <button type="submit" className="button calendar-primary" disabled={!form || saving}>
-                {saving ? 'Đang ghi…' : 'Log time'}
+                {saving ? m.logging : 'Log time'}
               </button>
             </>
           )}

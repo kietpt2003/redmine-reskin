@@ -4,6 +4,7 @@ import type {
   IssueEditor as Editor,
   IssueSave,
 } from '../../../../packages/contracts/src';
+import { useI18n } from '../i18n';
 import { asApiError, calendar } from '../transport';
 
 export type EditMode = 'edit' | 'status' | 'progress';
@@ -20,6 +21,7 @@ export function IssueEditor({
   onSaved(result: IssueSave): void;
   onExpired(error: ApiError): void;
 }) {
+  const { m, serverText } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [values, setValues] = useState<Record<string, string[]>>({});
@@ -92,36 +94,28 @@ export function IssueEditor({
         <div className="calendar-toolbar">
           <div>
             <span className="eyebrow">ISSUE #{id}</span>
-            <h2 id="editor-title">
-              {mode === 'edit'
-                ? 'Chỉnh sửa issue'
-                : mode === 'status'
-                  ? 'Cập nhật status'
-                  : 'Cập nhật progress'}
-            </h2>
+            <h2 id="editor-title">{m.editorTitles[mode]}</h2>
           </div>
           <button type="button" className="text-button" disabled={saving} onClick={onClose}>
-            Đóng
+            {m.close}
           </button>
         </div>
         {editor && <p className="muted">{editor.issue.subject}</p>}
         {error && (
           <div className="alert" role="alert">
-            {error}{' '}
+            {serverText(error)}{' '}
             <button
               type="button"
               className="text-button"
               disabled={saving}
               onClick={() => setRevision((v) => v + 1)}
             >
-              Tải lại dữ liệu mới nhất
+              {m.reloadLatest}
             </button>
           </div>
         )}
-        {!editor && !error && <p role="status">Đang tải quyền và các trường của issue…</p>}
-        {editor && !fields.length && (
-          <p role="status">Workflow hiện tại không cho phép sửa trường này.</p>
-        )}
+        {!editor && !error && <p role="status">{m.loadingEditor}</p>}
+        {editor && !fields.length && <p role="status">{m.notEditable}</p>}
         <div className="editor-fields">
           {fields.map((field, index) => {
             const props = {
@@ -132,7 +126,7 @@ export function IssueEditor({
             return (
               <div key={field.key}>
                 <label htmlFor={props.id}>
-                  {field.label}
+                  {serverText(field.label)}
                   {field.required ? ' *' : ''}
                 </label>
                 {field.kind === 'select' ? (
@@ -179,14 +173,14 @@ export function IssueEditor({
         </div>
         <div className="calendar-toolbar editor-actions">
           <button type="button" className="button secondary" disabled={saving} onClick={onClose}>
-            Hủy
+            {m.cancel}
           </button>
           <button
             className="button calendar-primary"
             disabled={!editor || !changes.length || saving}
             type="submit"
           >
-            {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+            {saving ? m.saving : m.save}
           </button>
         </div>
       </form>
