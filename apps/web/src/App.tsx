@@ -8,6 +8,7 @@ import { Intro, shouldShowIntro } from './intro/Intro';
 import { appVersion } from './version';
 import { Calendar } from './calendar/Calendar';
 import { ProjectExplorer } from './projects/ProjectExplorer';
+import { Gantt } from './gantt/Gantt';
 import { TaskList } from './tasks/TaskList';
 import { TimeReport } from './report/TimeReport';
 
@@ -60,7 +61,7 @@ export function App() {
   const [showPassword, setShowPassword] = useState(false);
   const operation = useRef(false);
   const usernameRef = useRef<HTMLInputElement>(null);
-  const [tab, setTab] = useState<'overview' | 'calendar' | 'projects' | 'tasks' | 'time'>(
+  const [tab, setTab] = useState<'overview' | 'calendar' | 'projects' | 'tasks' | 'gantt' | 'time'>(
     'overview',
   );
   const [calendarBusy, setCalendarBusy] = useState(false);
@@ -187,6 +188,15 @@ export function App() {
             <button
               type="button"
               disabled={calendarBusy}
+              onClick={() => setTab('gantt')}
+              className={`nav-item ${tab === 'gantt' ? 'selected' : ''}`}
+            >
+              <Icon name="gantt" />
+              {m.gantt}
+            </button>
+            <button
+              type="button"
+              disabled={calendarBusy}
               onClick={() => setTab('time')}
               className={`nav-item ${tab === 'time' ? 'selected' : ''}`}
             >
@@ -227,6 +237,8 @@ export function App() {
             <ProjectExplorer key={profile.id} userId={profile.id} onExpired={calendarExpired} />
           ) : tab === 'tasks' ? (
             <TaskList key={profile.id} onExpired={calendarExpired} />
+          ) : tab === 'gantt' ? (
+            <Gantt key={profile.id} onExpired={calendarExpired} />
           ) : tab === 'time' ? (
             <TimeReport key={profile.id} onExpired={calendarExpired} />
           ) : (

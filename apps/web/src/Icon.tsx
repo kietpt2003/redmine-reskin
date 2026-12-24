@@ -5,6 +5,7 @@ const paths = {
   overview: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h7v7h-7z'],
   folder: ['M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z'],
   tasks: ['M9 6h12', 'M9 12h12', 'M9 18h12', 'm3 6 1 1 2-2', 'm3 12 1 1 2-2', 'm3 18 1 1 2-2'],
+  gantt: ['M3 5h9', 'M8 10h9', 'M5 15h7', 'M13 20h8'],
   clock: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z', 'M12 7v5l3 2'],
   server: ['M4 3h16v7H4z', 'M4 14h16v7H4z', 'M8 6.5h.01', 'M8 17.5h.01', 'M12 6.5h5', 'M12 17.5h5'],
   arrowUpRight: ['M7 17 17 7', 'M7 7h10v10'],
