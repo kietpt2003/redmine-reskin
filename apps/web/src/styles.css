@@ -7,6 +7,7 @@
   --pale: #dcebf4;
   --sky: #b4dcf0;
   --charge: #a3e6b3;
+  --header: 82px;
   --border: #d3e1ea;
   --sidebar: #102e45;
   font-family:
@@ -535,7 +536,7 @@ input#username {
   flex-shrink: 0;
   background: radial-gradient(ellipse at 0% 100%, #146385 0%, transparent 75%), var(--sidebar);
   color: #f0faff;
-  padding: 33px 23px 22px;
+  padding: 0 23px 22px;
   display: flex;
   flex-direction: column;
   position: sticky;
@@ -551,11 +552,14 @@ input#username {
 }
 /* A white plate as tall as the page header, so their bottom lines meet. */
 .sidebar .brand {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   flex-shrink: 0;
   align-self: stretch;
   width: auto;
-  height: 82px;
-  margin: -33px -23px 0;
+  height: var(--header);
+  margin: 0 -23px;
   padding: 0 23px;
   background: white;
   border-bottom: 1px solid var(--border);
@@ -623,7 +627,12 @@ input#username {
   flex-direction: column;
 }
 .workspace-header {
-  height: 82px;
+  /* Stays put while the page scrolls under it, above the sticky cells of the calendar. */
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  flex-shrink: 0;
+  height: var(--header);
   background: white;
   border-bottom: 1px solid var(--border);
   display: flex;
@@ -825,10 +834,10 @@ input#username {
   }
   .sidebar {
     width: 200px;
-    padding: 26px 17px;
+    padding: 0 17px 26px;
   }
   .sidebar .brand {
-    margin: -26px -17px 0;
+    margin: 0 -17px;
     padding: 0 17px;
     font-size: 14px;
   }
@@ -852,6 +861,9 @@ input#username {
   }
 }
 @media (max-width: 650px) {
+  :root {
+    --header: 70px;
+  }
   .login-layout {
     display: block;
   }
@@ -905,12 +917,11 @@ input#username {
   }
   .sidebar {
     width: 70px;
-    padding: 24px 14px;
+    padding: 0 14px 24px;
     align-items: center;
   }
   .sidebar .brand {
-    height: 70px;
-    margin: -24px -14px 0;
+    margin: 0 -14px;
     padding: 0;
     justify-content: center;
   }
@@ -922,7 +933,6 @@ input#username {
   }
   .workspace-header {
     padding: 0 18px;
-    height: 70px;
   }
   .user-chip > span:last-child {
     max-width: 150px;

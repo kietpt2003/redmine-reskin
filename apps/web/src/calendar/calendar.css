@@ -305,7 +305,8 @@
 /* Weekdays down the side: the same cells fill the grid column by column, one per week. */
 .calendar-scroll.rows {
   /* Keeps the horizontal scrollbar on screen while the calendar is in view. */
-  max-height: calc(100dvh - 24px);
+  max-height: calc(100dvh - var(--header) - 24px);
+  scroll-margin-top: calc(var(--header) + 12px);
   overflow: auto;
 }
 .rows .calendar-grid {

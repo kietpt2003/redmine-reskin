@@ -546,6 +546,34 @@ test('the sidebar water moves and stays still when reduced motion is requested',
     .toBe(0);
 });
 
+test('the header stays in place while the page and the sidebar scroll', async ({ page }) => {
+  await setup(page);
+  for (const [width, height] of [
+    [1280, 380],
+    [390, 300],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => {
+      scrollTo(0, 600);
+      document.querySelector('.sidebar')!.scrollTop = 600;
+    });
+    expect(await page.evaluate(() => scrollY)).toBe(600);
+    expect(
+      await page.evaluate(() =>
+        ['.sidebar .brand', '.workspace-header'].map((part) => {
+          const { x, y, height } = document.querySelector(part)!.getBoundingClientRect();
+          // Nothing of the page may show through or on top.
+          const top = document.elementFromPoint(x + 20, y + height / 2)!;
+          return [y, !!top.closest(part)];
+        }),
+      ),
+    ).toEqual([
+      [0, true],
+      [0, true],
+    ]);
+  }
+});
+
 test('every native command is declared in the Tauri manifest and permissions', () => {
   const read = (path: string) =>
     readFileSync(new URL(`../../apps/desktop/src-tauri/${path}`, import.meta.url), 'utf8');
