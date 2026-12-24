@@ -1,5 +1,7 @@
 mod calendar;
 pub use calendar::*;
+mod reports;
+pub use reports::*;
 mod projects;
 pub use projects::*;
 use serde::{Deserialize, Serialize};
