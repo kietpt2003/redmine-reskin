@@ -9,7 +9,7 @@ Reviewer: chưa có
 - **Version** (`scripts/app-version.mjs`): lúc build lấy version cao nhất trong subject dạng `[x.y.z][branch]` và 7 ký tự SHA của HEAD. Không có đủ lịch sử Git thì dùng version trong package.json. CI checkout với fetch-depth: 0; build trên Cloudflare tự tải thêm lịch sử. Manifests nâng lên 0.1.4 cho đợt commit tiếp theo. Dev server đọc version khi khởi động, nên cần chạy lại sau khi commit.
 - **Contributor** (`scripts/sync-contributors.mjs`): `npm run contributors` lưu tên và avatar vào `apps/web/src/intro/contributors.json` và `apps/web/public/contributors/`. `build:web` tự đồng bộ; lỗi mạng thì dùng bản đã lưu. Bỏ qua bot. Trình duyệt không gọi GitHub, CSP giữ nguyên.
 - **Intro** (`apps/web/src/intro/`): trên web và desktop, 7 giây, một lần mỗi tab hoặc mỗi lần mở app (sessionStorage), bỏ qua bằng nút hoặc Escape. Phiên đăng nhập được kiểm tra ngầm trong lúc intro chạy.
-- **Song ngữ** (`apps/web/src/i18n/`): mặc định Tiếng Việt, lựa chọn lưu ở localStorage. Thêm câu mới vào cả `vi.ts` và `en.ts`; TypeScript báo lỗi nếu thiếu. Thông báo cố định từ Rust/Worker vẫn là tiếng Việt và được dịch ở UI qua `serverMessages.ts`; `tests/deployment/i18n.test.mjs` báo lỗi nếu thiếu bản dịch.
+- **Song ngữ** (`apps/web/src/i18n/`): mặc định English (chủ dự án yêu cầu), lựa chọn lưu ở localStorage. Thêm câu mới vào cả `vi.ts` và `en.ts`; TypeScript báo lỗi nếu thiếu. Thông báo cố định từ Rust/Worker vẫn là tiếng Việt và được dịch ở UI qua `serverMessages.ts`; `tests/deployment/i18n.test.mjs` báo lỗi nếu thiếu bản dịch.
 - **Nền động** (`apps/web/src/Brand.tsx`, `styles.css`): CSS/SVG, dùng chung cho đăng nhập và intro.
 
 ## Bằng chứng
