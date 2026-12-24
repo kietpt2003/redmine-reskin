@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApiError, CalendarMonth, Issue } from '../../../../packages/contracts/src';
+import { useI18n, type Notice } from '../i18n';
 import { asApiError, calendar } from '../transport';
 import { IssueLink } from '../RedmineLink';
 import { tone } from '../issueTone';
@@ -9,8 +10,6 @@ import './calendar.css';
 
 const monthOf = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-const hoursText = (hours: number) =>
-  new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(hours);
 const dateText = (date: string | null) => (date ? date.split('-').reverse().join('/') : '—');
 type Snapshot = CalendarMonth & { issues: Record<number, Issue>; failed: number[] };
 type QueueItem = {
@@ -19,16 +18,6 @@ type QueueItem = {
   state: 'waiting' | 'processing' | 'updated' | 'skipped' | 'warning' | 'failed' | 'cancelled';
   message?: string;
 };
-const queueLabels: Record<QueueItem['state'], string> = {
-  waiting: 'Đang chờ',
-  processing: 'Đang xử lý…',
-  updated: 'Đã cập nhật',
-  skipped: 'Đã hoàn tất từ trước',
-  warning: 'Cần kiểm tra',
-  failed: 'Thất bại',
-  cancelled: 'Chưa xử lý',
-};
-
 export function Calendar({
   onExpired,
   onBusy,
@@ -36,13 +25,14 @@ export function Calendar({
   onExpired(error: ApiError): void;
   onBusy(busy: boolean): void;
 }) {
+  const { m, serverText } = useI18n();
   const today = new Date();
   const [month, setMonth] = useState(monthOf(today));
   const [data, setData] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [revision, setRevision] = useState(0);
   const [project, setProject] = useState('');
   const [status, setStatus] = useState('');
@@ -185,7 +175,7 @@ export function Calendar({
     setProject('');
     setStatus('');
     setQueue([]);
-    setNotice('');
+    setNotice(null);
   }
   function moveMonth(delta: number) {
     changeMonth(monthOf(new Date(year, monthNumber - 1 + delta, 1)));
@@ -215,7 +205,7 @@ export function Calendar({
     operation.current = true;
     setRunning(true);
     onBusy(true);
-    setNotice('');
+    setNotice(null);
     setQueueMonth(month);
     const tasks: QueueItem[] = ids.map((id) => ({
       id,
@@ -264,9 +254,7 @@ export function Calendar({
           setQueue((prev) =>
             prev.map((item) => (item.state === 'waiting' ? { ...item, state: 'cancelled' } : item)),
           );
-        setNotice(
-          `${updated} issue đã cập nhật · ${skipped} issue đã hoàn tất từ trước · ${problems} issue cần kiểm tra.`,
-        );
+        setNotice({ text: (m) => m.completeResult(updated, skipped, problems) });
       }
     } finally {
       operation.current = false;
@@ -281,9 +269,9 @@ export function Calendar({
     <main className="calendar-page">
       <div className="calendar-title">
         <div>
-          <span className="eyebrow">THỜI GIAN CỦA BẠN</span>
-          <h1>Calendar</h1>
-          <p className="muted">Time log theo tháng · trạng thái và tiến độ issue từ Redmine.</p>
+          <span className="eyebrow">{m.calendarEyebrow}</span>
+          <h1>{m.calendar}</h1>
+          <p className="muted">{m.calendarText}</p>
         </div>
         <button
           type="button"
@@ -291,14 +279,14 @@ export function Calendar({
           disabled={disabled || loading}
           onClick={() => setRevision((v) => v + 1)}
         >
-          Tải lại
+          {m.reload}
         </button>
       </div>
       <div className="calendar-toolbar">
         <div className="month-controls">
           <button
             className="button secondary"
-            aria-label="Tháng trước"
+            aria-label={m.previousMonth}
             disabled={disabled || month === '1900-01'}
             onClick={() => moveMonth(-1)}
           >
@@ -307,20 +295,20 @@ export function Calendar({
           {/* WKWebView (macOS desktop) has no month picker for <input type="month">. */}
           <select
             className="month-select"
-            aria-label="Tháng hiển thị"
+            aria-label={m.shownMonth}
             value={monthNumber}
             disabled={disabled}
             onChange={(event) => changeMonth(`${year}-${event.target.value.padStart(2, '0')}`)}
           >
             {Array.from({ length: 12 }, (_, i) => (
               <option key={i} value={i + 1}>
-                Tháng {i + 1}
+                {m.monthName(i + 1)}
               </option>
             ))}
           </select>
           <select
             className="year-select"
-            aria-label="Năm hiển thị"
+            aria-label={m.shownYear}
             value={year}
             disabled={disabled}
             onChange={(event) =>
@@ -335,7 +323,7 @@ export function Calendar({
           </select>
           <button
             className="button secondary"
-            aria-label="Tháng sau"
+            aria-label={m.nextMonth}
             disabled={disabled || month === '9999-12'}
             onClick={() => moveMonth(1)}
           >
@@ -346,36 +334,37 @@ export function Calendar({
             disabled={disabled}
             onClick={() => changeMonth(monthOf(today))}
           >
-            Tháng này
+            {m.thisMonth}
           </button>
         </div>
         <div className="month-progress">
           <span>
-            Đã log{' '}
+            {m.logged}{' '}
             <strong>
-              {snapshot ? hoursText(total) : '—'} / {workingDays * 8}h
+              {snapshot ? m.number(total) : '—'} / {workingDays * 8}h
             </strong>
           </span>
           <progress
-            aria-label="Giờ đã log trong tháng"
+            aria-label={m.loggedInMonth}
             max={workingDays * 8}
             value={Math.min(total, workingDays * 8)}
           />
           <small>
-            {snapshot ? `${fullDays} ngày đủ 8h · ` : ''}mục tiêu T2–T6, chưa trừ ngày lễ
+            {snapshot ? m.fullDays(fullDays) : ''}
+            {m.monthTarget}
           </small>
         </div>
       </div>
       <div className="calendar-filters">
         <label>
-          Dự án
+          {m.project}
           <select
-            aria-label="Dự án"
+            aria-label={m.project}
             value={project}
             disabled={disabled || loading}
             onChange={(e) => setProject(e.target.value)}
           >
-            <option value="">Tất cả dự án</option>
+            <option value="">{m.allProjects}</option>
             {projects.map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
@@ -391,7 +380,7 @@ export function Calendar({
             disabled={disabled || loading || detailsLoading}
             onChange={(e) => setStatus(e.target.value)}
           >
-            <option value="">Tất cả status</option>
+            <option value="">{m.allStatuses}</option>
             {statuses.map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
@@ -400,23 +389,23 @@ export function Calendar({
           </select>
         </label>
         <label>
-          Giờ trong ngày
+          {m.dayHours}
           <select
-            aria-label="Giờ trong ngày"
+            aria-label={m.dayHours}
             value={hoursFilter}
             disabled={disabled || loading}
             onChange={(e) => setHoursFilter(e.target.value)}
           >
-            <option value="">Tất cả ngày</option>
-            <option value="full">Đủ 8 giờ</option>
-            <option value="short">Chưa đủ 8 giờ</option>
+            <option value="">{m.allDays}</option>
+            <option value="full">{m.atLeast8}</option>
+            <option value="short">{m.under8}</option>
           </select>
         </label>
         <label>
-          Tìm issue
+          {m.findIssue}
           <input
             type="search"
-            placeholder="ID, tên issue, dự án, ghi chú…"
+            placeholder={m.findIssuePlaceholder}
             value={search}
             disabled={disabled || loading}
             onChange={(e) => setSearch(e.target.value)}
@@ -429,51 +418,45 @@ export function Calendar({
           disabled={disabled || loading || detailsLoading || !ids.length}
           onClick={() => void completeMonth()}
         >
-          {running ? 'Đang cập nhật…' : 'Tự động Done / Resolved · Progress 100%'}
+          {running ? m.updating : m.completeAll}
         </button>
-        <span>
-          {ids.length} issue duy nhất đang hiển thị trong tháng {monthNumber}/{year}. Chỉ cập nhật
-          trường chưa đúng.
-        </span>
+        <span>{m.completeScope(ids.length, monthNumber, year)}</span>
       </div>
       {notice && (
         <p className="calendar-notice" role="status">
-          {notice}
+          {notice.text(m)}
         </p>
       )}
       {error && (
         <div className="alert" role="alert">
-          {error}{' '}
+          {serverText(error)}{' '}
           <button type="button" className="text-button" onClick={() => setRevision((v) => v + 1)}>
-            Thử lại
+            {m.retry}
           </button>
         </div>
       )}
       {loading && (
         <p role="status" className="calendar-notice">
-          Đang tải time log tháng {month}…
+          {m.loadingMonth(month)}
         </p>
       )}
       {detailsLoading && (
         <p role="status" className="calendar-notice">
-          Đang tải status và progress của các issue…
+          {m.loadingDetails}
         </p>
       )}
       {!!snapshot?.failed.length && (
         <p className="alert" role="alert">
-          Không tải được chi tiết {snapshot.failed.length} issue. Bạn có thể tải lại; time log vẫn
-          được giữ.
+          {m.detailsFailed(snapshot.failed.length)}
         </p>
       )}
       {!!queue.length && (
-        <section className="bulk-queue" aria-label="Hàng đợi cập nhật issue">
+        <section className="bulk-queue" aria-label={m.queue}>
           <div className="calendar-toolbar">
-            <h2>Cập nhật tháng {queueMonth}</h2>
-            <span role="status">
-              {processed}/{queue.length} đã xử lý · {percent}%
-            </span>
+            <h2>{m.queueTitle(queueMonth)}</h2>
+            <span role="status">{m.queueProgress(processed, queue.length, percent)}</span>
           </div>
-          <progress aria-label="Tiến độ cập nhật issue" max={100} value={percent} />
+          <progress aria-label={m.queueProgressLabel} max={100} value={percent} />
           <ul>
             {queue.map((task) => (
               <li key={task.id} data-bulk-issue={task.id} data-state={task.state}>
@@ -481,9 +464,9 @@ export function Calendar({
                   <IssueLink id={task.id}>
                     #{task.id} · {task.subject}
                   </IssueLink>
-                  {task.message && <p>{task.message}</p>}
+                  {task.message && <p>{serverText(task.message)}</p>}
                 </div>
-                <strong>{queueLabels[task.state]}</strong>
+                <strong>{m.queueStates[task.state]}</strong>
               </li>
             ))}
           </ul>
@@ -491,24 +474,19 @@ export function Calendar({
       )}
       <p className="calendar-legend">
         <span className="legend-full" />
-        Đủ ≥ 8h <span className="legend-short" />
-        Chưa đủ 8h <span className="legend-weekend" />
-        Cuối tuần
-        <small>Tổng giờ/ngày tính trên toàn bộ time log của bạn, kể cả khi lọc issue.</small>
+        {m.legendFull} <span className="legend-short" />
+        {m.legendShort} <span className="legend-weekend" />
+        {m.legendWeekend}
+        <small>{m.legendText}</small>
       </p>
       {!loading && !error && !filtered.length && (
         <p className="calendar-notice" role="status">
-          Không có time log phù hợp trong tháng này.
+          {m.noTimeLogs}
         </p>
       )}
-      <div
-        className="calendar-scroll"
-        role="region"
-        aria-label="Lịch time log theo tháng"
-        tabIndex={0}
-      >
+      <div className="calendar-scroll" role="region" aria-label={m.calendarRegion} tabIndex={0}>
         <div className="calendar-grid">
-          {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((day) => (
+          {m.weekdays.map((day) => (
             <div key={day} className="weekday">
               {day}
             </div>
@@ -533,9 +511,9 @@ export function Calendar({
                 <div className="day-heading">
                   <strong>
                     {i + 1}
-                    {date === todayDate && <em>Hôm nay</em>}
+                    {date === todayDate && <em>{m.today}</em>}
                   </strong>
-                  <span>{snapshot ? `${hoursText(dayHours)} / 8h` : ''}</span>
+                  <span>{snapshot ? `${m.number(dayHours)} / 8h` : ''}</span>
                 </div>
                 {!loading &&
                   dayEntries.map((entry) => {
@@ -546,14 +524,14 @@ export function Calendar({
                       <article className="calendar-entry" key={entry.id} data-entry={entry.id}>
                         <div className="entry-project">
                           <span>{entry.project.name}</span>
-                          <strong>{hoursText(entry.hours)}h</strong>
+                          <strong>{m.number(entry.hours)}h</strong>
                         </div>
                         {id ? (
                           <IssueLink id={id} className={`entry-subject ${closed ? 'closed' : ''}`}>
                             #{id} · {issue?.subject ?? 'Issue'}
                           </IssueLink>
                         ) : (
-                          <strong className="entry-subject">Time log theo dự án</strong>
+                          <strong className="entry-subject">{m.projectTimeLog}</strong>
                         )}
                         {issue && (
                           <span className={`issue-tag ${tone(issue.tracker.name)}`}>
@@ -564,7 +542,7 @@ export function Calendar({
                           <div className="entry-actions">
                             <button
                               className="issue-tag log-time"
-                              aria-label={`Log time issue #${id}`}
+                              aria-label={m.logTimeIssue(id)}
                               disabled={disabled}
                               onClick={() => setLogging({ id, date })}
                             >
@@ -577,7 +555,7 @@ export function Calendar({
                             >
                               Status:{' '}
                               {issue?.status.name ??
-                                (snapshot?.failed.includes(id) ? 'Không tải được' : 'Đang tải…')}
+                                (snapshot?.failed.includes(id) ? m.loadFailed : m.loading)}
                             </button>
                             <button
                               className="issue-tag blue"
@@ -588,26 +566,26 @@ export function Calendar({
                             </button>
                             <button
                               className="issue-tag gray"
-                              aria-label={`Sửa issue #${id}`}
+                              aria-label={m.editIssue(id)}
                               disabled={disabled || detailsLoading}
                               onClick={() => setEditing({ id, mode: 'edit' })}
                             >
-                              Sửa
+                              {m.edit}
                             </button>
                           </div>
                         )}
                         {entry.comments && <p className="entry-comment">{entry.comments}</p>}
                         {issue && (
                           <details className="entry-details">
-                            <summary>Chi tiết issue</summary>
+                            <summary>{m.issueDetails}</summary>
                             <dl>
-                              <dt>Người phụ trách</dt>
+                              <dt>{m.assignee}</dt>
                               <dd>{issue.assigned_to?.name ?? '—'}</dd>
-                              <dt>Ưu tiên</dt>
+                              <dt>{m.priority}</dt>
                               <dd>{issue.priority?.name ?? '—'}</dd>
-                              <dt>Bắt đầu</dt>
+                              <dt>{m.startDate}</dt>
                               <dd>{dateText(issue.start_date)}</dd>
-                              <dt>Hạn hoàn thành</dt>
+                              <dt>{m.dueDate}</dt>
                               <dd>{dateText(issue.due_date)}</dd>
                             </dl>
                           </details>
@@ -641,9 +619,7 @@ export function Calendar({
             if (!entry) setRevision((v) => v + 1);
             else if (entry.spent_on.startsWith(`${month}-`))
               setData((prev) => (prev ? { ...prev, entries: [...prev.entries, entry] } : prev));
-            setNotice(
-              `Đã log ${hoursText(hours)}h cho issue #${logging.id} ngày ${dateText(date)}.`,
-            );
+            setNotice({ text: (m) => m.timeLogged(hours, logging.id, dateText(date)) });
             setLogging(null);
           }}
         />
@@ -660,11 +636,12 @@ export function Calendar({
           onSaved={(result) => {
             if (result.issue) mergeIssue(result.issue);
             else invalidateIssue(editing.id);
-            setNotice(
-              result.refreshRequired
-                ? `Đã lưu issue #${editing.id}, cần tải lại để xác minh dữ liệu.`
-                : `Đã cập nhật issue #${editing.id}.`,
-            );
+            setNotice({
+              text: (m) =>
+                result.refreshRequired
+                  ? m.issueSavedUnverified(editing.id)
+                  : m.issueUpdated(editing.id),
+            });
             setEditing(null);
             onBusy(false);
           }}

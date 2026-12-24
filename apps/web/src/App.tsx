@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import type { ApiError, AuthStatus } from '../../../packages/contracts/src';
 import { asApiError, auth, isDesktop, openRedmine } from './transport';
+import { BrandText, Mark, WaterBackdrop } from './Brand';
+import { LanguageSwitch, useI18n } from './i18n';
 import { Icon } from './Icon';
+import { Intro, shouldShowIntro } from './intro/Intro';
+import { appVersion } from './version';
 import { Calendar } from './calendar/Calendar';
 import { ProjectExplorer } from './projects/ProjectExplorer';
 
 const REDMINE_URL = 'https://redmine.estuary.solutions/';
 
-function Mark() {
-  return <img className="brand-mark" src="/brand/estuary-logo.png" alt="" width="44" height="44" />;
-}
-
 function ExternalLink({ children, className }: { children: React.ReactNode; className?: string }) {
+  const { m } = useI18n();
   const [failed, setFailed] = useState(false);
   async function handleClick(event: MouseEvent<HTMLAnchorElement>) {
     if (!isDesktop) return;
@@ -33,14 +34,15 @@ function ExternalLink({ children, className }: { children: React.ReactNode; clas
       >
         {children}
       </a>
-      {failed && (
-        <small role="alert">Không mở được trình duyệt. Truy cập redmine.estuary.solutions.</small>
-      )}
+      {failed && <small role="alert">{m.browserFailedVisit}</small>}
     </>
   );
 }
 
 export function App() {
+  const { m, serverText } = useI18n();
+  const [intro, setIntro] = useState(shouldShowIntro);
+  const endIntro = useCallback(() => setIntro(false), []);
   const [session, setSession] = useState<AuthStatus | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -111,12 +113,15 @@ export function App() {
     }
   }
 
+  // The session is checked behind the intro.
+  if (intro) return <Intro onDone={endIntro} />;
+
   if (initializing)
     return (
       <main className="boot" aria-live="polite">
         <Mark />
         <span className="spinner" />
-        Đang kiểm tra phiên đăng nhập…
+        {m.checkingSession}
       </main>
     );
 
@@ -126,12 +131,10 @@ export function App() {
         <aside className="sidebar">
           <a href="/" className="brand">
             <Mark />
-            <span>
-              estuary<span className="brand-sub">REDMINE WORKSPACE</span>
-            </span>
+            <BrandText />
           </a>
-          <p className="nav-caption">KHÔNG GIAN LÀM VIỆC</p>
-          <nav aria-label="Điều hướng">
+          <p className="nav-caption">{m.workspaceCaps}</p>
+          <nav aria-label={m.navigation}>
             <button
               type="button"
               disabled={calendarBusy}
@@ -139,7 +142,7 @@ export function App() {
               className={`nav-item ${tab === 'overview' ? 'selected' : ''}`}
             >
               <Icon name="overview" />
-              Tổng quan
+              {m.overview}
             </button>
             <button
               type="button"
@@ -148,7 +151,7 @@ export function App() {
               className={`nav-item ${tab === 'calendar' ? 'selected' : ''}`}
             >
               <Icon name="calendar" />
-              Calendar
+              {m.calendar}
             </button>
             <button
               type="button"
@@ -157,34 +160,39 @@ export function App() {
               className={`nav-item ${tab === 'projects' ? 'selected' : ''}`}
             >
               <Icon name="folder" />
-              Dự án
+              {m.projects}
             </button>
             <span className="nav-item unavailable">
               <Icon name="tasks" />
-              Công việc<small>Sắp có</small>
+              {m.tasks}
+              <small>{m.soon}</small>
             </span>
             <span className="nav-item unavailable">
               <Icon name="clock" />
-              Thời gian<small>Sắp có</small>
+              {m.time}
+              <small>{m.soon}</small>
             </span>
           </nav>
           <div className="sidebar-bottom">
             <span className="connection-dot" />
-            Redmine công ty
+            {m.companyRedmine}
             <ExternalLink className="sidebar-link">
-              Mở trang gốc <Icon name="arrowUpRight" />
+              {m.openOriginal} <Icon name="arrowUpRight" />
             </ExternalLink>
           </div>
         </aside>
         <div className="workspace-content">
           <header className="workspace-header">
-            <span>{{ overview: 'Tổng quan', calendar: 'Calendar', projects: 'Dự án' }[tab]}</span>
-            <div className="user-chip">
-              <span className="avatar">{profile.displayName.slice(0, 1).toUpperCase()}</span>
-              <span>
-                {profile.displayName}
-                <small>@{profile.login}</small>
-              </span>
+            <span>{m[tab]}</span>
+            <div className="header-tools">
+              <LanguageSwitch />
+              <div className="user-chip">
+                <span className="avatar">{profile.displayName.slice(0, 1).toUpperCase()}</span>
+                <span>
+                  {profile.displayName}
+                  <small>@{profile.login}</small>
+                </span>
+              </div>
             </div>
           </header>
           {tab === 'calendar' ? (
@@ -193,12 +201,12 @@ export function App() {
             <ProjectExplorer key={profile.id} userId={profile.id} onExpired={calendarExpired} />
           ) : (
             <main className="dashboard">
-              <span className="eyebrow">KHỞI ĐẦU MỚI, CÔNG VIỆC QUEN THUỘC</span>
-              <h1>Xin chào, {profile.displayName}.</h1>
-              <p className="muted">Không gian làm việc của bạn đã kết nối với Redmine Estuary.</p>
+              <span className="eyebrow">{m.overviewEyebrow}</span>
+              <h1>{m.hello(profile.displayName)}</h1>
+              <p className="muted">{m.connected}</p>
               {error && (
                 <div className="alert" role="alert">
-                  {error.message}
+                  {serverText(error.message)}
                 </div>
               )}
               <section className="account-card" aria-labelledby="account-title">
@@ -206,9 +214,9 @@ export function App() {
                   <div>
                     <span className="status-badge">
                       <span className="connection-dot" />
-                      Đã đăng nhập
+                      {m.signedIn}
                     </span>
-                    <h2 id="account-title">Tài khoản Redmine</h2>
+                    <h2 id="account-title">{m.account}</h2>
                   </div>
                   <span className="account-icon" aria-hidden="true">
                     <Icon name="shield" />
@@ -216,20 +224,22 @@ export function App() {
                 </div>
                 <dl>
                   <div>
-                    <dt>Tên đăng nhập</dt>
+                    <dt>{m.username}</dt>
                     <dd>{profile.login}</dd>
                   </div>
                   <div>
-                    <dt>Mã tài khoản</dt>
+                    <dt>{m.accountId}</dt>
                     <dd>#{profile.id}</dd>
                   </div>
                   <div>
-                    <dt>Máy chủ</dt>
+                    <dt>{m.server}</dt>
                     <dd>redmine.estuary.solutions</dd>
                   </div>
                   <div>
-                    <dt>Ứng dụng</dt>
-                    <dd>{isDesktop ? 'Desktop' : 'Web'} · v0.1.0</dd>
+                    <dt>{m.application}</dt>
+                    <dd>
+                      {isDesktop ? 'Desktop' : 'Web'} · {appVersion}
+                    </dd>
                   </div>
                 </dl>
                 <div className="card-actions">
@@ -239,7 +249,7 @@ export function App() {
                     onClick={() => void perform(() => auth.status())}
                   >
                     {busy ? <span className="spinner" /> : <Icon name="refresh" />}
-                    {busy ? 'Đang xử lý…' : 'Kiểm tra kết nối'}
+                    {busy ? m.processing : m.checkConnection}
                   </button>
                   <button
                     className="text-button"
@@ -247,25 +257,22 @@ export function App() {
                     onClick={() => void perform(() => auth.logout())}
                   >
                     <Icon name="logout" />
-                    Đăng xuất
+                    {m.signOut}
                   </button>
                 </div>
               </section>
               <div className="next-section">
-                <span className="section-index">TIẾP THEO</span>
-                <h2>Một nơi cho mọi công việc.</h2>
-                <p className="muted">
-                  Dự án, công việc và lịch làm việc sẽ được bổ sung ở giai đoạn tiếp theo. Bạn có
-                  thể tiếp tục làm việc trên Redmine hiện tại.
-                </p>
+                <span className="section-index">{m.nextCaps}</span>
+                <h2>{m.nextTitle}</h2>
+                <p className="muted">{m.nextText}</p>
                 <ExternalLink className="inline-link">
-                  Đến Redmine công ty <Icon name="arrowUpRight" />
+                  {m.goToRedmine} <Icon name="arrowUpRight" />
                 </ExternalLink>
               </div>
             </main>
           )}
           <footer className="workspace-footer">
-            ESTUARY WORKSPACE<span>Phiên được giữ trong ứng dụng; mật khẩu không được lưu.</span>
+            ESTUARY SOLUTIONS WORKSPACE<span>{m.sessionFooter}</span>
           </footer>
         </div>
       </div>
@@ -273,67 +280,63 @@ export function App() {
 
   return (
     <main className="login-layout">
-      <section className="login-story" aria-label="Estuary Workspace">
+      <section className="login-story" aria-label="Estuary Solutions Workspace">
+        <WaterBackdrop />
         <a href="/" className="brand">
           <Mark />
-          <span>
-            estuary<span className="brand-sub">REDMINE WORKSPACE</span>
-          </span>
+          <BrandText />
         </a>
         <div className="story-content">
           <span className="story-eyebrow">
             <span />
-            KHÔNG GIAN LÀM VIỆC CỦA ĐỘI NGŨ
+            {m.storyEyebrow}
           </span>
           <h1>
-            Cùng một đội ngũ.
-            <br /> Một nhịp làm việc
+            {m.storyTitle1}
+            <br /> {m.storyTitle2}
             <br />
-            <em>mới.</em>
+            <em>{m.storyTitle3}</em>
           </h1>
           <p>
-            Kết nối với công việc quen thuộc,
+            {m.storyText1}
             <br />
-            trong một không gian gọn gàng hơn.
+            {m.storyText2}
           </p>
-          <div className="story-lines" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-            <span />
-            <span />
-          </div>
         </div>
         <div className="story-footer">
-          <span>ĐƯỢC XÂY DỰNG CHO ESTUARY</span>
+          <span>{m.builtFor}</span>
           <span>01 / WORKSPACE</span>
         </div>
       </section>
       <section className="login-panel">
         <div className="login-panel-top">
           <span className="platform-tag">{isDesktop ? 'DESKTOP APP' : 'WEB APP'}</span>
-          <ExternalLink>
-            Mở Redmine gốc <Icon name="arrowUpRight" />
-          </ExternalLink>
+          <div className="header-tools">
+            <ExternalLink>
+              {m.openRedmine} <Icon name="arrowUpRight" />
+            </ExternalLink>
+            <LanguageSwitch />
+          </div>
         </div>
         <div className="login-form-container">
-          <span className="eyebrow">CHÀO MỪNG TRỞ LẠI</span>
+          <span className="eyebrow">{m.welcomeBack}</span>
           <h2>
-            Đăng nhập vào
-            <br /> không gian của bạn.
+            {m.signInTitle1}
+            <br /> {m.signInTitle2}
           </h2>
-          <p className="form-intro">Sử dụng tài khoản Redmine công ty để tiếp tục.</p>
+          <p className="form-intro">{m.signInText}</p>
           <div className="server-label">
             <span className="server-icon" aria-hidden="true">
               <Icon name="server" />
             </span>
             <span>
-              REDMINE CÔNG TY<strong>redmine.estuary.solutions</strong>
+              {m.companyRedmineCaps}
+              <strong>redmine.estuary.solutions</strong>
             </span>
-            <span className="server-fixed">Cố định</span>
+            <span className="server-fixed">{m.fixedServer}</span>
           </div>
           <form onSubmit={(event) => void login(event)} aria-busy={busy}>
-            <label htmlFor="username">Tên đăng nhập</label>
+            <label htmlFor="username">{m.username}</label>
             <input
               ref={usernameRef}
               id="username"
@@ -344,11 +347,11 @@ export function App() {
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               maxLength={256}
-              placeholder="Tên đăng nhập Redmine"
+              placeholder={m.usernamePlaceholder}
               required
               disabled={busy}
             />
-            <label htmlFor="password">Mật khẩu</label>
+            <label htmlFor="password">{m.password}</label>
             <div className="password-field">
               <input
                 id="password"
@@ -358,14 +361,14 @@ export function App() {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 maxLength={4096}
-                placeholder="Nhập mật khẩu của bạn"
+                placeholder={m.passwordPlaceholder}
                 required
                 disabled={busy}
               />
               <button
                 type="button"
                 className="password-toggle"
-                aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                aria-label={showPassword ? m.hidePassword : m.showPassword}
                 aria-pressed={showPassword}
                 disabled={busy}
                 onClick={() => setShowPassword(!showPassword)}
@@ -375,7 +378,7 @@ export function App() {
             </div>
             {error && (
               <div className="alert" role="alert">
-                {error.message}
+                {serverText(error.message)}
               </div>
             )}
             <button
@@ -386,11 +389,11 @@ export function App() {
               {busy ? (
                 <>
                   <span className="spinner" />
-                  Đang kết nối Redmine…
+                  {m.signingIn}
                 </>
               ) : (
                 <>
-                  Đăng nhập
+                  {m.signIn}
                   <Icon name="arrowRight" />
                 </>
               )}
@@ -398,14 +401,14 @@ export function App() {
           </form>
           <p className="session-note">
             <Icon name="lock" />
-            Mật khẩu chỉ dùng để đăng nhập, không được lưu.
+            {m.passwordNote1}
             <br />
-            Phiên kết nối được giữ trong ứng dụng.
+            {m.passwordNote2}
           </p>
         </div>
         <footer className="login-footer">
-          <span>© Estuary · Nội bộ công ty</span>
-          <span>v0.1.0</span>
+          <span>{m.copyright}</span>
+          <span>{appVersion}</span>
         </footer>
       </section>
     </main>
