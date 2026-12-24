@@ -2,6 +2,7 @@ use redmine_client::RedmineSession;
 use redmine_core::{ApiError, AuthStatus, ErrorCode, LoginInput, REDMINE_URL};
 use redmine_core::{CalendarMonth, CompletionResult, Issue, IssueEditor, IssueSave, IssueUpdate};
 use redmine_core::{ExplorerData, ExplorerQuery};
+use redmine_core::{SubtaskForm, SubtaskInput, SubtaskSave};
 use redmine_core::{TimeLogForm, TimeLogInput, TimeLogSave};
 use std::sync::Arc;
 use tauri::State;
@@ -192,6 +193,46 @@ async fn calendar_log_time(
     result
 }
 
+#[tauri::command]
+async fn subtask_form(
+    parent_id: u32,
+    tracker_id: Option<u32>,
+    auth: State<'_, NativeAuth>,
+) -> Result<SubtaskForm, ApiError> {
+    let mut current = auth.0.lock().await;
+    let client = current
+        .as_ref()
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    let result = client.subtask_form(parent_id, tracker_id).await;
+    if result
+        .as_ref()
+        .is_err_and(|e| e.code == ErrorCode::SessionExpired)
+    {
+        *current = None;
+    }
+    result
+}
+
+#[tauri::command]
+async fn subtask_create(
+    parent_id: u32,
+    input: SubtaskInput,
+    auth: State<'_, NativeAuth>,
+) -> Result<SubtaskSave, ApiError> {
+    let mut current = auth.0.lock().await;
+    let client = current
+        .as_ref()
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    let result = client.create_subtask(parent_id, &input).await;
+    if result
+        .as_ref()
+        .is_err_and(|e| e.code == ErrorCode::SessionExpired)
+    {
+        *current = None;
+    }
+    result
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -212,7 +253,9 @@ pub fn run() {
             open_issue,
             explorer_load,
             open_project,
-            open_new_subtask
+            open_new_subtask,
+            subtask_form,
+            subtask_create
         ])
         .run(tauri::generate_context!())
         .expect("Unable to start Estuary Redmine");

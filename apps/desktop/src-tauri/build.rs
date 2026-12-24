@@ -16,6 +16,8 @@ fn main() {
             "explorer_load",
             "open_project",
             "open_new_subtask",
+            "subtask_form",
+            "subtask_create",
         ]),
     ))
     .expect("Tauri build configuration failed");
