@@ -16,6 +16,7 @@ export async function redmineFixture() {
     reportPage: '',
     emptyLog: false,
     brokenCreate: false,
+    related: null,
   };
   const calls = [];
   const writes = [];
@@ -234,6 +235,49 @@ var labelDayPlural = "days";</script>`,
         projects: all.slice(offset, offset + 2),
         total_count: all.length,
         offset,
+      });
+    }
+    if (url.pathname === '/issues')
+      return send(
+        200,
+        `<select id="add_filter_select"><option value=""></option><option value="status_id">Status</option><option value="author_id">Author</option><optgroup label="Date"><option value="due_date">Due date</option></optgroup></select><script>
+var operatorLabels = {"=":"is","!":"is not","o":"open","t":"today","zz":"future"};
+var operatorByType = {"list_status":["o","=","!","zz","="],"date":["t"]};
+var availableFilters = {"due_date":{"type":"date","name":"Due date"},"cf_7":{"type":"list","name":"Unlisted","values":["MB"]},"author_id":{"type":"list","name":"Author","remote":true},"status_id":{"type":"list_status","name":"Status","values":[["New","1"]]},"bad key":{"type":"list","name":"Bad"}};
+var allProjects = [["Hub","1"],["\\u00bb [Agent];","2"]];</script>`,
+      );
+    if (url.pathname === '/issues.json' && url.searchParams.getAll('f[]').includes('broken'))
+      return send(422, { errors: ['Broken is invalid'] });
+    if (url.pathname === '/issues.json' && mode.related) {
+      // Task n was updated at minute n; mode.related lists the tasks of each relation.
+      const sets = url.searchParams
+        .getAll('f[]')
+        .filter((name) => mode.related[name])
+        .map((name) => mode.related[name]);
+      const ids = Array.from({ length: 200 }, (_, i) => i + 1).filter((id) =>
+        sets.every(([from, to]) => id >= from && id <= to),
+      );
+      if (url.searchParams.get('sort').includes(':desc')) ids.reverse();
+      const offset = Number(url.searchParams.get('offset'));
+      const limit = Number(url.searchParams.get('limit'));
+      return send(200, {
+        issues: ids.slice(offset, offset + limit).map((id) => {
+          const at = new Date(Date.UTC(2026, 11, 1, 0, id)).toISOString().replace('.000', '');
+          return {
+            id,
+            subject: `Task ${id}`,
+            project: { id: 1, name: 'Demo' },
+            tracker: { id: 3, name: 'Task' },
+            status: { id: 1, name: 'New' },
+            done_ratio: 0,
+            created_on: at,
+            updated_on: at,
+            description: 'Not needed',
+          };
+        }),
+        total_count: ids.length,
+        offset,
+        limit,
       });
     }
     if (url.pathname === '/issues.json') {

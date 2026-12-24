@@ -1,6 +1,6 @@
 import { CookieJar, type SerializedCookieJar } from 'tough-cookie';
 import type { LoginInput, Profile } from '../../../packages/contracts/src/index.ts';
-import { checkStatus, fail, limitedText, positiveId, Problem } from './errors.ts';
+import { checkStatus, fail, limitedText, positiveId, Problem, record } from './errors.ts';
 import { document, named, attr, text, byId, elements, loginForm, twoFactor } from './html.ts';
 export const REDMINE_URL = 'https://redmine.estuary.solutions/';
 export type SessionData = { jar: SerializedCookieJar; apiKey: string | null; expiresAt: number };
@@ -9,6 +9,20 @@ const apiUnavailable = () =>
     'PERMISSION_DENIED',
     'Redmine chưa cho tài khoản này dùng REST API. Mở Redmine gốc, vào Tài khoản của tôi để kiểm tra API access key.',
   );
+
+/** Redmine's own reasons, such as "Due date is invalid". */
+async function jsonErrors(response: Response): Promise<string | undefined> {
+  const body: unknown = await limitedText(response, 64 * 1024)
+    .then(JSON.parse)
+    .catch(() => null);
+  const errors = record(body) && Array.isArray(body.errors) ? body.errors : [];
+  return (
+    errors
+      .filter((error) => typeof error === 'string')
+      .join('; ')
+      .slice(0, 1500) || undefined
+  );
+}
 
 export class Redmine {
   readonly base: URL;
@@ -191,6 +205,8 @@ export class Redmine {
       if (result.response.status === 401) return apiUnavailable();
     }
     if (result.url.pathname.replace(/\/$/, '') === '/login') fail('SESSION_EXPIRED');
+    if (result.response.status === 422)
+      fail('VALIDATION_FAILED', await jsonErrors(result.response));
     checkStatus(result.response.status);
     const body = await limitedText(result.response, 16 * 1024 * 1024);
     try {

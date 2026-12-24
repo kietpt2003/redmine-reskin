@@ -1,5 +1,6 @@
 import type {
   FieldOption,
+  ReportCondition,
   ReportFilter,
   ReportOptions,
   ReportQuery,
@@ -8,11 +9,11 @@ import type {
 import { validDate } from './api.ts';
 import { validationMessage } from './editor.ts';
 import { exactKeys, fail, record } from './errors.ts';
-import { attr, byId, document, elements, text, type Element } from './html.ts';
+import { attr, byId, document, elements, text, type Element, type Node } from './html.ts';
 import type { Redmine } from './redmine.ts';
 
 /** Redmine field names such as `user_id`, `issue.tracker_id` or `cf_12`. */
-const validKey = (key: unknown): key is string =>
+export const validKey = (key: unknown): key is string =>
   typeof key === 'string' && /^[A-Za-z0-9_.]{1,100}$/.test(key);
 /** Values each operator needs. */
 const OPERATORS = new Map([
@@ -25,7 +26,7 @@ const hasClass = (node: Element, name: string) =>
   (attr(node, 'class') ?? '').split(/\s+/).includes(name);
 
 /** Redmine sends choices as "name" or ["name", "value", group]. */
-function choices(values: unknown): FieldOption[] {
+export function choices(values: unknown): FieldOption[] {
   if (!Array.isArray(values)) return [];
   const plain = (value: unknown) =>
     typeof value === 'string' || typeof value === 'number' ? String(value) : null;
@@ -35,8 +36,8 @@ function choices(values: unknown): FieldOption[] {
   });
 }
 
-/** The JSON object at the start of `code`, whatever script follows it. */
-function leadingObject(code: string): unknown {
+/** The JSON object or array at the start of `code`, whatever script follows it. */
+function leadingValue(code: string): unknown {
   let depth = 0;
   let quoted = false;
   for (let i = 0; i < code.length; i++) {
@@ -45,8 +46,8 @@ function leadingObject(code: string): unknown {
       if (char === '\\') i++;
       else if (char === '"') quoted = false;
     } else if (char === '"') quoted = true;
-    else if (char === '{') depth++;
-    else if (char === '}' && --depth === 0) {
+    else if (char === '{' || char === '[') depth++;
+    else if ((char === '}' || char === ']') && --depth === 0) {
       try {
         return JSON.parse(code.slice(0, i + 1));
       } catch {
@@ -55,6 +56,26 @@ function leadingObject(code: string): unknown {
     }
   }
   return null;
+}
+
+/** The value of `var name = ...` in one of the page's scripts; null when missing. */
+export function scriptValue(doc: Node, name: string): unknown {
+  const start = new RegExp(`var ${name}\\s*=([\\s\\S]*)`);
+  const code = elements(doc, (e) => e.tagName === 'script')
+    .map((e) => start.exec(text(e))?.[1])
+    .find((found) => found !== undefined);
+  return leadingValue(code ?? '');
+}
+
+/** The filters as Redmine's own forms send them. */
+export function appendFilters(query: URLSearchParams, filters: ReportCondition[]): void {
+  for (const { key, operator, values } of filters) {
+    query.append('f[]', key);
+    query.append(`op[${key}]`, operator);
+    for (const value of values) query.append(`v[${key}][]`, value.trim());
+  }
+  // Keeps Redmine from adding its default filters when none is chosen.
+  query.append('f[]', '');
 }
 
 /** Reads the choices from Redmine's own report page, so they follow the account's permissions. */
@@ -69,10 +90,7 @@ export async function reportOptions(client: Redmine): Promise<ReportOptions> {
     }));
   };
   // The filters are only in the page's script: var availableFilters = {...};
-  const code = elements(doc, (e) => e.tagName === 'script')
-    .map((e) => /var availableFilters\s*=([\s\S]*)/.exec(text(e))?.[1])
-    .find((found) => found !== undefined);
-  const available = leadingObject(code ?? '');
+  const available = scriptValue(doc, 'availableFilters');
   const columns = select('columns');
   const criteria = select('criterias');
   if (!record(available) || !columns.length || !criteria.length) fail('UNEXPECTED_RESPONSE');
@@ -95,9 +113,17 @@ export async function reportOptions(client: Redmine): Promise<ReportOptions> {
   return { columns, criteria, filters };
 }
 
-export async function reportFilterOptions(client: Redmine, key: string): Promise<FieldOption[]> {
+export const reportFilterOptions = (client: Redmine, key: string): Promise<FieldOption[]> =>
+  filterChoices(client, 'TimeEntryQuery', key);
+
+/** The choices Redmine sends only when a filter is used. */
+export async function filterChoices(
+  client: Redmine,
+  type: string,
+  key: string,
+): Promise<FieldOption[]> {
   if (!validKey(key)) fail('INVALID_INPUT');
-  const query = new URLSearchParams({ type: 'TimeEntryQuery', name: key });
+  const query = new URLSearchParams({ type, name: key });
   const body = await client.html(`queries/filter?${query}`);
   let values: unknown;
   try {
@@ -145,13 +171,7 @@ export async function timeReport(client: Redmine, input: unknown): Promise<TimeR
     columns: input.columns,
     'criteria[]': input.criterion,
   });
-  for (const { key, operator, values } of input.filters) {
-    query.append('f[]', key);
-    query.append(`op[${key}]`, operator);
-    for (const value of values) query.append(`v[${key}][]`, value.trim());
-  }
-  // Keeps Redmine from adding its default filters when none is chosen.
-  query.append('f[]', '');
+  appendFilters(query, input.filters);
   const html = await client.html(`time_entries/report?${query}`);
   const doc = document(html);
   if (byId(doc, 'errorExplanation')) fail('VALIDATION_FAILED', validationMessage(html));

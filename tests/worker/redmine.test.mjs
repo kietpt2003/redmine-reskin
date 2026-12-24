@@ -4,6 +4,7 @@ import { Redmine } from '../../apps/worker/src/redmine.ts';
 import { RedmineApi, monthRange, validDate } from '../../apps/worker/src/api.ts';
 import { RedmineSessionObject } from '../../apps/worker/src/session.ts';
 import { reportFilterOptions, reportOptions, timeReport } from '../../apps/worker/src/reports.ts';
+import { taskFilterOptions, taskList, taskOptions } from '../../apps/worker/src/tasks.ts';
 import { redmineFixture } from './fixture.mjs';
 
 async function fixture(t) {
@@ -304,6 +305,101 @@ test('spent time report reads Redmine options, sends valid filters and keeps hou
   );
   f.mode.reportPage = '<h1>Home</h1>';
   await assert.rejects(timeReport(f.client, query()), (e) => e.code === 'UNEXPECTED_RESPONSE');
+});
+
+test('task list offers every Redmine filter with its group, order and operators', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  const options = await taskOptions(f.client);
+  assert.deepEqual(
+    options.filters.map((filter) => [filter.key, filter.group, filter.remote]),
+    [
+      ['status_id', '', false],
+      ['author_id', '', true],
+      ['due_date', 'Date', false],
+      ['cf_7', '', false],
+    ],
+  );
+  assert.deepEqual(options.operators[0], {
+    kind: 'list_status',
+    operators: [
+      { value: 'o', label: 'open' },
+      { value: '=', label: 'is' },
+      { value: '!', label: 'is not' },
+    ],
+  });
+  assert.deepEqual(options.projects[1], { label: '» [Agent];', value: '2' });
+  assert.equal((await taskFilterOptions(f.client, 'author_id'))[0].value, 'me');
+  assert.equal(f.calls.at(-1).query.get('type'), 'IssueQuery');
+  await assert.rejects(taskFilterOptions(f.client, '../x'), (e) => e.code === 'INVALID_INPUT');
+});
+
+test('related tasks are merged once in order, counted exactly and invalid queries never sent', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  f.mode.related = { assigned_to_id: [1, 120], author_id: [101, 130], watcher_id: [111, 115] };
+  const all = ['assigned_to_id', 'author_id', 'watcher_id'];
+  const query = (patch) => ({
+    related: all,
+    filters: [],
+    sort: 'updated_on:desc',
+    offsets: [],
+    ...patch,
+  });
+  const ids = (page) => page.tasks.map((task) => task.id);
+  const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const sent = () => f.calls.filter((c) => c.path === '/issues.json');
+  const filter = (key, operator, ...values) => ({ filters: [{ key, operator, values }] });
+  for (const bad of [
+    { related: ['project_id'] },
+    { related: ['author_id', 'author_id'] },
+    { sort: 'subject' },
+    { offsets: [0] },
+    { offsets: [0, null, -1] },
+    { extra: 1 },
+    filter('author_id', '=', 'me'),
+    filter('status_id', '='),
+    filter('status_id', 'o', '1'),
+    filter('status_id', 'drop', '1'),
+    filter('due_date', '><', '2026-12-01'),
+    filter('due_date', 't+', ' '),
+  ])
+    await assert.rejects(taskList(f.client, query(bad)), (e) => e.code === 'INVALID_INPUT');
+  assert.equal(sent().length, 0);
+
+  const first = await taskList(f.client, query());
+  assert.equal(first.total, 130);
+  // Assigned tasks 1-20 are unread, so nothing older than 21 can be shown yet.
+  assert.deepEqual(ids(first), range(21, 130).reverse());
+  assert.deepEqual(first.next, [100, null, null]);
+  assert.ok(!JSON.stringify(first).includes('Not needed'));
+  const count = sent().length;
+  const last = await taskList(f.client, query({ offsets: first.next }));
+  assert.equal(last.total, null);
+  assert.deepEqual(ids(last), range(1, 20).reverse());
+  assert.deepEqual(last.next, [null, null, null]);
+  // Finished lists are not read again.
+  assert.equal(sent().length, count + 1);
+  const oldest = await taskList(f.client, query({ sort: 'created_on:asc' }));
+  assert.deepEqual(ids(oldest), range(1, 100));
+  assert.deepEqual(oldest.next, [100, 0, 0]);
+
+  const before = sent().length;
+  const one = await taskList(
+    f.client,
+    query({ related: ['author_id'], ...filter('status_id', '=', '1', '2') }),
+  );
+  assert.equal(one.total, 30);
+  assert.equal(sent().length, before + 1);
+  const params = sent().at(-1).query;
+  assert.deepEqual(params.getAll('f[]'), ['status_id', 'author_id', '']);
+  assert.deepEqual(params.getAll('v[status_id][]'), ['1', '2']);
+  assert.equal(params.get('v[author_id][]'), 'me');
+  assert.equal(params.get('sort'), 'updated_on:desc,id:desc');
+  await assert.rejects(
+    taskList(f.client, query({ related: [], ...filter('broken', '*') })),
+    (e) => e.code === 'VALIDATION_FAILED' && e.message === 'Broken is invalid',
+  );
 });
 
 test('Durable Object restores isolated sessions without persisting password and purges logout/expiry', async (t) => {

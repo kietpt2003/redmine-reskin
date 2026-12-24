@@ -182,6 +182,20 @@ try {
     }),
   );
   assert.equal(report.totals.at(-1), '2:30');
+  assert.equal((await body(await call('/api/tasks/options', cookie))).filters.length, 4);
+  assert.equal((await body(await call('/api/tasks/options/author_id', cookie)))[0].value, 'me');
+  const tasks = await body(
+    await call('/api/tasks', cookie, {
+      method: 'POST',
+      body: JSON.stringify({
+        related: ['assigned_to_id', 'author_id', 'watcher_id'],
+        filters: [{ key: 'status_id', operator: 'o', values: [] }],
+        sort: 'updated_on:desc',
+        offsets: [],
+      }),
+    }),
+  );
+  assert.deepEqual([tasks.total, tasks.tasks[0].id], [1, 11]);
   const subtaskForm = await body(await call('/api/issues/11/subtasks?trackerId=5', cookie));
   assert.equal(subtaskForm.parentAllowed, true);
   const subtask = await body(
