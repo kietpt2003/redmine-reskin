@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ApiError, CalendarMonth, Issue } from '../../../../packages/contracts/src';
+import type { ApiError, CalendarMonth, Issue, TimeEntry } from '../../../../packages/contracts/src';
 import { useI18n, type Notice } from '../i18n';
 import { asApiError, calendar } from '../transport';
 import { IssueLink } from '../RedmineLink';
 import { tone } from '../issueTone';
 import { IssueEditor, type EditMode } from './IssueEditor';
+import { DayTrace } from './DayTrace';
+import { Water } from './Water';
 import { TimeLogDialog } from './TimeLogDialog';
 import './calendar.css';
 
@@ -12,6 +14,18 @@ const monthOf = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 const dateText = (date: string | null) => (date ? date.split('-').reverse().join('/') : '—');
 type Snapshot = CalendarMonth & { issues: Record<number, Issue>; failed: number[] };
+const FINISHED = ['closed', 'done', 'resolved'];
+const finished = (issue: Issue) => FINISHED.includes(issue.status.name.trim().toLowerCase());
+/** Where the weekdays run: across the top (`columns`) or down the side (`rows`). */
+type Layout = 'columns' | 'rows';
+const LAYOUT_KEY = 'estuary.calendarLayout.v1';
+function storedLayout(): Layout {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) === 'rows' ? 'rows' : 'columns';
+  } catch {
+    return 'columns';
+  }
+}
 type QueueItem = {
   id: number;
   subject: string;
@@ -38,6 +52,8 @@ export function Calendar({
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [hoursFilter, setHoursFilter] = useState('');
+  const [layout, setLayout] = useState(storedLayout);
+  const [opened, setOpened] = useState<number | null>(null);
   const [editing, setEditing] = useState<{ id: number; mode: EditMode } | null>(null);
   const [logging, setLogging] = useState<{ id: number; date: string } | null>(null);
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -45,6 +61,7 @@ export function Calendar({
   const [running, setRunning] = useState(false);
   const operation = useRef(false);
   const mounted = useRef(true);
+  const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -121,6 +138,16 @@ export function Calendar({
     onBusy(running || !!editing || !!logging);
   }, [running, editing, logging, onBusy]);
 
+  // With weekdays down the side the weeks run sideways, so the current one may start out of view.
+  useEffect(() => {
+    const region = scroller.current;
+    const current = region?.querySelector<HTMLElement>('[aria-current="date"]');
+    if (layout !== 'rows' || loading || !region || !current) return;
+    const label = region.querySelector<HTMLElement>('.weekday')?.offsetWidth ?? 0;
+    region.scrollLeft +=
+      current.getBoundingClientRect().left - region.getBoundingClientRect().left - label;
+  }, [layout, loading, month]);
+
   const snapshot = data?.month === month ? data : null;
   const entries = snapshot?.entries ?? [];
   const issues = snapshot?.issues ?? {};
@@ -162,6 +189,7 @@ export function Calendar({
     new Date(year, monthNumber - 1, i + 1).getDay(),
   ).filter((d) => d !== 0 && d !== 6).length;
   const total = Object.values(totals).reduce((sum, h) => sum + h, 0);
+  const scale = Math.max(8, Math.ceil(Math.max(0, ...Object.values(totals))));
   const fullDays = Object.values(totals).filter((h) => h >= 8).length;
   const processed = queue.filter(
     (item) => item.state !== 'waiting' && item.state !== 'processing',
@@ -176,6 +204,14 @@ export function Calendar({
     setStatus('');
     setQueue([]);
     setNotice(null);
+  }
+  function changeLayout(next: Layout) {
+    setLayout(next);
+    try {
+      localStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      /* The choice still applies until the calendar is closed. */
+    }
   }
   function moveMonth(delta: number) {
     changeMonth(monthOf(new Date(year, monthNumber - 1 + delta, 1)));
@@ -264,6 +300,82 @@ export function Calendar({
       }
     }
   }
+
+  const card = (entry: TimeEntry) => {
+    const issue = entry.issue ? issues[entry.issue.id] : undefined;
+    const id = entry.issue?.id;
+    const closed = issue?.status.name.toLowerCase() === 'closed';
+    return (
+      <article className="calendar-entry" key={entry.id} data-entry={entry.id}>
+        {issue && <Water level={issue.done_ratio} />}
+        <div className="entry-project">
+          <span>{entry.project.name}</span>
+          <strong>{m.number(entry.hours)}h</strong>
+        </div>
+        {id ? (
+          <IssueLink id={id} className={`entry-subject ${closed ? 'closed' : ''}`}>
+            #{id} · {issue?.subject ?? 'Issue'}
+          </IssueLink>
+        ) : (
+          <strong className="entry-subject">{m.projectTimeLog}</strong>
+        )}
+        {issue && (
+          <span className={`issue-tag ${tone(issue.tracker.name)}`}>{issue.tracker.name}</span>
+        )}
+        {id && (
+          <div className="entry-actions">
+            <button
+              className="issue-tag log-time"
+              aria-label={m.logTimeIssue(id)}
+              disabled={disabled}
+              onClick={() => setLogging({ id, date: entry.spent_on })}
+            >
+              + Log time
+            </button>
+            <button
+              disabled={disabled || detailsLoading}
+              className={`issue-tag ${issue ? tone(issue.status.name) : 'gray'}`}
+              onClick={() => setEditing({ id, mode: 'status' })}
+            >
+              Status:{' '}
+              {issue?.status.name ?? (snapshot?.failed.includes(id) ? m.loadFailed : m.loading)}
+            </button>
+            <button
+              className="issue-tag blue"
+              disabled={disabled || detailsLoading}
+              onClick={() => setEditing({ id, mode: 'progress' })}
+            >
+              Progress: {issue ? `${issue.done_ratio}%` : '—'}
+            </button>
+            <button
+              className="issue-tag gray"
+              aria-label={m.editIssue(id)}
+              disabled={disabled || detailsLoading}
+              onClick={() => setEditing({ id, mode: 'edit' })}
+            >
+              {m.edit}
+            </button>
+          </div>
+        )}
+        {entry.comments && <p className="entry-comment">{entry.comments}</p>}
+        {issue && (
+          <details className="entry-details">
+            <summary>{m.issueDetails}</summary>
+            <dl>
+              <dt>{m.assignee}</dt>
+              <dd>{issue.assigned_to?.name ?? '—'}</dd>
+              <dt>{m.priority}</dt>
+              <dd>{issue.priority?.name ?? '—'}</dd>
+              <dt>{m.startDate}</dt>
+              <dd>{dateText(issue.start_date)}</dd>
+              <dt>{m.dueDate}</dt>
+              <dd>{dateText(issue.due_date)}</dd>
+            </dl>
+          </details>
+        )}
+      </article>
+    );
+  };
 
   return (
     <main className="calendar-page">
@@ -411,6 +523,17 @@ export function Calendar({
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
+        <label>
+          {m.layout}
+          <select
+            aria-label={m.layout}
+            value={layout}
+            onChange={(e) => changeLayout(e.target.value as Layout)}
+          >
+            <option value="columns">{m.layoutColumns}</option>
+            <option value="rows">{m.layoutRows}</option>
+          </select>
+        </label>
       </div>
       <div className="calendar-toolbar bulk-toolbar">
         <button
@@ -477,14 +600,22 @@ export function Calendar({
         {m.legendFull} <span className="legend-short" />
         {m.legendShort} <span className="legend-weekend" />
         {m.legendWeekend}
-        <small>{m.legendText}</small>
+        <small>
+          {m.legendText} {layout === 'rows' ? m.traceText : m.waterText}
+        </small>
       </p>
       {!loading && !error && !filtered.length && (
         <p className="calendar-notice" role="status">
           {m.noTimeLogs}
         </p>
       )}
-      <div className="calendar-scroll" role="region" aria-label={m.calendarRegion} tabIndex={0}>
+      <div
+        ref={scroller}
+        className={`calendar-scroll ${layout}`}
+        role="region"
+        aria-label={m.calendarRegion}
+        tabIndex={0}
+      >
         <div className="calendar-grid">
           {m.weekdays.map((day) => (
             <div key={day} className="weekday">
@@ -500,6 +631,14 @@ export function Calendar({
             const dayHours = totals[date] ?? 0;
             const todayDate = `${monthOf(today)}-${String(today.getDate()).padStart(2, '0')}`;
             const dayEntries = filtered.filter((e) => e.spent_on === date);
+            // Like the hours, the count covers the whole day whatever the filters show.
+            const dayIssues = [
+              ...new Set(
+                entries.flatMap((e) => (e.spent_on === date && e.issue ? [e.issue.id] : [])),
+              ),
+            ];
+            const known = dayIssues.every((id) => issues[id]);
+            const done = dayIssues.filter((id) => issues[id] && finished(issues[id])).length;
             return (
               <section
                 key={date}
@@ -513,86 +652,33 @@ export function Calendar({
                     {i + 1}
                     {date === todayDate && <em>{m.today}</em>}
                   </strong>
-                  <span>{snapshot ? `${m.number(dayHours)} / 8h` : ''}</span>
+                  {!!dayIssues.length && (
+                    <b
+                      className={`day-done ${known && done === dayIssues.length ? 'all' : ''}`}
+                      title={m.dayDone}
+                    >
+                      <span aria-hidden="true">✓ </span>
+                      {known ? done : '–'}/{dayIssues.length}
+                      <span className="visually-hidden"> {m.dayDone}</span>
+                    </b>
+                  )}
+                  <span className="day-hours">{snapshot ? `${m.number(dayHours)} / 8h` : ''}</span>
                 </div>
-                {!loading &&
-                  dayEntries.map((entry) => {
-                    const issue = entry.issue ? issues[entry.issue.id] : undefined;
-                    const id = entry.issue?.id;
-                    const closed = issue?.status.name.toLowerCase() === 'closed';
-                    return (
-                      <article className="calendar-entry" key={entry.id} data-entry={entry.id}>
-                        <div className="entry-project">
-                          <span>{entry.project.name}</span>
-                          <strong>{m.number(entry.hours)}h</strong>
-                        </div>
-                        {id ? (
-                          <IssueLink id={id} className={`entry-subject ${closed ? 'closed' : ''}`}>
-                            #{id} · {issue?.subject ?? 'Issue'}
-                          </IssueLink>
-                        ) : (
-                          <strong className="entry-subject">{m.projectTimeLog}</strong>
-                        )}
-                        {issue && (
-                          <span className={`issue-tag ${tone(issue.tracker.name)}`}>
-                            {issue.tracker.name}
-                          </span>
-                        )}
-                        {id && (
-                          <div className="entry-actions">
-                            <button
-                              className="issue-tag log-time"
-                              aria-label={m.logTimeIssue(id)}
-                              disabled={disabled}
-                              onClick={() => setLogging({ id, date })}
-                            >
-                              + Log time
-                            </button>
-                            <button
-                              disabled={disabled || detailsLoading}
-                              className={`issue-tag ${issue ? tone(issue.status.name) : 'gray'}`}
-                              onClick={() => setEditing({ id, mode: 'status' })}
-                            >
-                              Status:{' '}
-                              {issue?.status.name ??
-                                (snapshot?.failed.includes(id) ? m.loadFailed : m.loading)}
-                            </button>
-                            <button
-                              className="issue-tag blue"
-                              disabled={disabled || detailsLoading}
-                              onClick={() => setEditing({ id, mode: 'progress' })}
-                            >
-                              Progress: {issue ? `${issue.done_ratio}%` : '—'}
-                            </button>
-                            <button
-                              className="issue-tag gray"
-                              aria-label={m.editIssue(id)}
-                              disabled={disabled || detailsLoading}
-                              onClick={() => setEditing({ id, mode: 'edit' })}
-                            >
-                              {m.edit}
-                            </button>
-                          </div>
-                        )}
-                        {entry.comments && <p className="entry-comment">{entry.comments}</p>}
-                        {issue && (
-                          <details className="entry-details">
-                            <summary>{m.issueDetails}</summary>
-                            <dl>
-                              <dt>{m.assignee}</dt>
-                              <dd>{issue.assigned_to?.name ?? '—'}</dd>
-                              <dt>{m.priority}</dt>
-                              <dd>{issue.priority?.name ?? '—'}</dd>
-                              <dt>{m.startDate}</dt>
-                              <dd>{dateText(issue.start_date)}</dd>
-                              <dt>{m.dueDate}</dt>
-                              <dd>{dateText(issue.due_date)}</dd>
-                            </dl>
-                          </details>
-                        )}
-                      </article>
-                    );
-                  })}
+                {layout === 'columns' ? (
+                  <div className="day-entries">{!loading && dayEntries.map(card)}</div>
+                ) : (
+                  !!dayEntries.length && (
+                    <DayTrace
+                      entries={entries.filter((e) => e.spent_on === date)}
+                      shown={dayEntries}
+                      scale={scale}
+                      issues={issues}
+                      opened={opened}
+                      onToggle={(id) => setOpened((now) => (now === id ? null : id))}
+                      card={card}
+                    />
+                  )
+                )}
               </section>
             );
           })}

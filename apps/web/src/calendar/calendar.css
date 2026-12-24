@@ -6,9 +6,14 @@
   text-align: left;
   font-family: inherit;
 }
-.sidebar button.nav-item.selected {
-  background: #37b6df24;
-  color: #8cdef5;
+.sidebar button.nav-item:not(:disabled):hover {
+  background: #ffffff1f;
+}
+.sidebar button.nav-item.selected,
+.sidebar button.nav-item.selected:hover {
+  background: #64d6f0;
+  color: var(--sidebar);
+  font-weight: 700;
 }
 .calendar-page {
   padding: 32px;
@@ -76,10 +81,10 @@
   border: 0;
   border-radius: 8px;
   overflow: hidden;
-  background: #dfeaf1;
+  background: var(--sky);
 }
 .calendar-page progress::-webkit-progress-bar {
-  background: #dfeaf1;
+  background: var(--sky);
 }
 .calendar-page progress::-webkit-progress-value {
   background: #087da5;
@@ -129,7 +134,7 @@
 }
 .calendar-filters {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr) minmax(0, 1fr);
   gap: 12px;
   margin-top: 22px;
 }
@@ -184,7 +189,7 @@
   background: #fce2e3;
 }
 .legend-weekend {
-  background: #e8edf2;
+  background: var(--surface);
 }
 .calendar-scroll {
   max-width: 100%;
@@ -202,13 +207,15 @@
 }
 .weekday {
   padding: 12px;
-  background: #edf5fa;
+  background: var(--pale);
   text-align: center;
   font-size: 11px;
   font-weight: 600;
 }
 .calendar-day {
   background: white;
+  display: flex;
+  flex-direction: column;
   padding: 9px;
   min-height: 118px;
   min-width: 0;
@@ -221,7 +228,7 @@
 }
 .calendar-day.weekend,
 .calendar-day.blank {
-  background: #f1f5f8;
+  background: var(--surface);
 }
 .calendar-day[aria-current='date'] {
   box-shadow: inset 0 0 0 2px #087da5;
@@ -229,11 +236,41 @@
 .day-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 3px;
+  gap: 3px 6px;
   font-size: 12px;
-  margin-bottom: 10px;
+}
+.day-done {
+  /* Holds its hidden text, which would otherwise widen the page. */
+  position: relative;
+  padding: 1px 7px;
+  border: 1px solid #cbd8df;
+  border-radius: 20px;
+  background: white;
+  color: #526c7c;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.day-done.all {
+  border-color: #5fb878;
+  background: var(--charge);
+  color: #176343;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.day-entries {
+  display: grid;
+  gap: 8px;
+}
+.day-entries:not(:empty) {
+  margin-top: 8px;
 }
 .day-heading em {
   font-style: normal;
@@ -241,34 +278,230 @@
   color: #087da5;
   margin-left: 5px;
 }
-.day-heading span {
+.day-hours {
+  margin-left: auto;
   color: #607f91;
   font-size: 11px;
   white-space: nowrap;
 }
-.full .day-heading span {
+.full .day-hours {
   color: #176e47;
   font-weight: 650;
 }
-.short .day-heading span {
+.short .day-hours {
   color: #a03845;
 }
 .calendar-entry {
+  position: relative;
+  isolation: isolate;
   min-width: 0;
   background: white;
   border: 1px solid #d7e5ee;
   border-left: 3px solid #25abd3;
   border-radius: 6px;
   padding: 8px;
-  margin-bottom: 7px;
   overflow-wrap: anywhere;
+}
+/* Weekdays down the side: the same cells fill the grid column by column, one per week. */
+.calendar-scroll.rows {
+  /* Keeps the horizontal scrollbar on screen while the calendar is in view. */
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.rows .calendar-grid {
+  grid-auto-flow: column;
+  grid-template: repeat(7, auto) / max-content;
+  grid-auto-columns: minmax(max-content, auto);
+  /* As wide as its weeks, so the sticky labels stay with it to the end. */
+  width: max-content;
+  min-width: 100%;
+}
+.rows .weekday {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 56px;
+  padding: 12px 8px;
+  box-shadow: 1px 0 0 var(--border);
+}
+.rows .calendar-day {
+  min-height: 64px;
+  min-width: 560px;
+}
+.rows .day-heading {
+  /* Stays readable while a busy day scrolls past the weekday column. */
+  position: sticky;
+  left: 65px;
+  align-self: flex-start;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.rows .day-hours {
+  margin-left: 0;
+}
+.trace {
+  margin-top: 6px;
+}
+.trace-axis {
+  position: relative;
+  height: 14px;
+  font-size: 9px;
+  color: #527286;
+}
+.trace-axis span {
+  position: absolute;
+}
+.trace ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: linear-gradient(to right, #17364b1f 1px, transparent 1px);
+}
+.trace-span {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11px;
+}
+.trace-span:hover,
+.trace-span[aria-expanded='true'] {
+  background: #17364b12;
+}
+.trace-span:focus-visible {
+  outline-offset: -2px;
+}
+.trace-bar {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  min-width: 4px;
+  isolation: isolate;
+  background: white;
+  border: 1px solid #3f9f5c;
+  border-radius: 4px;
+}
+/* Ties a span to the end of the one before it. */
+.trace-bar.linked::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: -8px;
+  height: 7px;
+  border-left: 1px solid #3f9f5c;
+}
+.trace-label {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 7px;
+  white-space: nowrap;
+}
+.trace-label.after {
+  padding-left: 10px;
+}
+.trace-label.before {
+  justify-content: flex-end;
+}
+.trace-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.trace-label small {
+  color: #456071;
+}
+.trace .calendar-entry {
+  width: 280px;
+  margin: 4px 0 8px;
+}
+/* The issue's progress, as water rising in the card. */
+.entry-water {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.entry-water span {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--level);
+  background: var(--charge);
+  transition: height 0.9s ease-out;
+  animation: level-rise 0.9s ease-out;
+}
+.entry-water .wave:not([data-level='0'])::before {
+  content: '';
+  position: absolute;
+  inset: -6px -48px auto 0;
+  height: 7px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='7'%3E%3Cpath d='M0 4C8 0 16 0 24 4S40 8 48 4V7H0Z' fill='%23a3e6b3'/%3E%3C/svg%3E")
+    repeat-x;
+  animation: level-ripple 1.2s linear 2;
+}
+/* Down the side, progress reads like a battery: a flat charge from left to right. */
+.rows .entry-water span {
+  inset: 0 auto 0 0;
+  width: var(--level);
+  height: auto;
+  transition: width 0.9s ease-out;
+  animation-name: level-charge;
+}
+.rows .entry-water .wave::before {
+  content: none !important;
+}
+.trace-bar .entry-water {
+  inset: 2px;
+  border-radius: 2px;
+}
+.trace-bar::after {
+  content: '';
+  position: absolute;
+  left: calc(100% + 1px);
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: #3f9f5c;
+}
+@keyframes level-charge {
+  from {
+    width: 0;
+  }
+}
+@keyframes level-rise {
+  from {
+    height: 0;
+  }
+}
+@keyframes level-ripple {
+  to {
+    transform: translateX(-48px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry-water span,
+  .entry-water .wave::before {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 .entry-project {
   display: flex;
   justify-content: space-between;
   gap: 6px;
   font-size: 10px;
-  color: #617e91;
+  color: #456071;
 }
 .entry-project span {
   overflow: hidden;
@@ -276,7 +509,7 @@
   text-overflow: ellipsis;
 }
 .entry-project strong {
-  color: #087da5;
+  color: #065f7e;
   white-space: nowrap;
 }
 .entry-subject {
@@ -286,12 +519,12 @@
   margin: 5px 0;
 }
 a.entry-subject:hover {
-  color: #087da5;
+  color: #065f7e;
   text-decoration: underline;
 }
 .entry-subject.closed {
   text-decoration: line-through;
-  color: #738594;
+  color: #4a6575;
 }
 .entry-actions {
   display: flex;
@@ -340,7 +573,7 @@ a.entry-subject:hover {
 }
 .entry-comment {
   font-size: 11px;
-  color: #647f91;
+  color: #456071;
   white-space: pre-wrap;
   max-height: 80px;
   overflow: auto;
@@ -348,7 +581,7 @@ a.entry-subject:hover {
 }
 .entry-details {
   font-size: 10px;
-  color: #57758a;
+  color: #456071;
   margin-top: 7px;
 }
 .entry-details summary {

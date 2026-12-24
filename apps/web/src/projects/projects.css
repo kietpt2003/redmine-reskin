@@ -20,7 +20,7 @@
   cursor: pointer;
 }
 .explorer-filters label:has(input:checked) {
-  background: #eaf5fb;
+  background: var(--tint);
   border-color: #9fd0e6;
 }
 .explorer-page .explorer-filters input {
@@ -102,7 +102,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 12px 6px 6px;
-  background: #edf5fa;
+  background: var(--pale);
   font-size: 13px;
 }
 .project-row > .icon {
@@ -185,7 +185,7 @@
   background: #b5c8d4;
 }
 button.tree-toggle:hover {
-  background: #d9e9f2;
+  background: var(--sky);
 }
 .task-list .task-list {
   margin-left: 18px;
@@ -201,7 +201,7 @@ button.tree-toggle:hover {
   font-size: 13px;
 }
 .task-row:hover {
-  background: #f1f7fb;
+  background: var(--tint);
 }
 .task-id {
   flex-shrink: 0;
