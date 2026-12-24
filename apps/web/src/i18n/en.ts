@@ -149,7 +149,15 @@ export const en: Messages = {
   legendFull: 'At least 8h',
   legendShort: 'Under 8h',
   legendWeekend: 'Weekend',
-  legendText: 'Daily totals include all your time logs, even when issues are filtered.',
+  legendText:
+    'Daily hours and finished tasks (Closed, Done, Resolved) include all your time logs, even when issues are filtered.',
+  waterText: 'The water level in a card is its progress.',
+  traceText:
+    'Each bar is a time log, as long as its hours and placed one after another, charged like a battery to its progress; Redmine keeps no start times. Select a bar to open it.',
+  layout: 'Layout',
+  layoutColumns: 'Weekdays across',
+  layoutRows: 'Weekdays down',
+  dayDone: 'tasks finished this day',
   noTimeLogs: 'No matching time logs this month.',
   calendarRegion: 'Monthly time log calendar',
   weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],

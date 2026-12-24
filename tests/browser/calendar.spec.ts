@@ -343,11 +343,188 @@ test('an unconfirmed time log cannot be resent; the calendar is reloaded instead
   expect(posts).toBe(1);
 });
 
-test('all seven days fit at the default desktop window size', async ({ page }) => {
+const showRows = (page: Page) => page.getByLabel('Kiểu hiển thị').selectOption('rows');
+
+test('weekdays run across by default, and all seven fit the default desktop window', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1180, height: 800 });
   await setup(page);
+  await expect(page.getByLabel('Kiểu hiển thị')).toHaveValue('columns');
+  const labels = await page
+    .locator('.weekday')
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().y));
+  expect(labels).toHaveLength(7);
+  expect(new Set(labels).size).toBe(1);
   const region = page.getByRole('region', { name: 'Lịch time log theo tháng' });
   expect(await region.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const [first, second] = [
+    (await page.locator('[data-entry="1"]').boundingBox())!,
+    (await page.locator('[data-entry="2"]').boundingBox())!,
+  ];
+  expect(second.x).toBe(first.x);
+  expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+});
+
+test('weekdays can run down the side, and the choice is remembered', async ({ page }) => {
+  await setup(page);
+  await showRows(page);
+  const check = async () => {
+    const labels = await page
+      .locator('.weekday')
+      .evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect()).map(({ x, y }) => ({ x, y })),
+      );
+    expect(new Set(labels.map(({ x }) => x)).size).toBe(1);
+    expect(new Set(labels.map(({ y }) => y)).size).toBe(7);
+    // 2026-12-01 is a Tuesday, 2026-12-06 a Sunday and 2026-12-07 the next Monday.
+    const y = async (date: string) =>
+      (await page.locator(`[aria-label="${date}"]`).boundingBox())!.y;
+    expect(await y('2026-12-01')).toBe(labels[1].y);
+    expect(await y('2026-12-06')).toBe(labels[6].y);
+    expect(await y('2026-12-07')).toBe(labels[0].y);
+  };
+  await check();
+  await page.reload();
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click();
+  await expect(page.locator('[data-span="1"]')).toContainText('Calendar task 11');
+  await expect(page.getByLabel('Kiểu hiển thị')).toHaveValue('rows');
+  await check();
+});
+
+test('down the side, a day reads as a trace of its time logs', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 2600 });
+  await setup(page);
+  await showRows(page);
+  const place = (id: number) =>
+    page.locator(`[data-span="${id}"]`).evaluate((row) => {
+      const lane = row.getBoundingClientRect();
+      const bar = row.querySelector('.trace-bar')!.getBoundingClientRect();
+      const label = row.querySelector('.trace-label')!.getBoundingClientRect();
+      const hours = (x: number) => ((x - lane.left) * 8) / lane.width;
+      return {
+        start: hours(bar.left),
+        end: hours(bar.right),
+        y: lane.y,
+        labelInside: label.left >= lane.left - 1 && label.right <= lane.right + 1,
+      };
+    });
+  // Two logs of 5h and 3h: the second starts later, on its own line, where the first ends.
+  const [first, second] = [await place(1), await place(2)];
+  expect(first.start).toBeCloseTo(0, 1);
+  expect(first.end).toBeCloseTo(5, 1);
+  expect(second.start).toBeCloseTo(5, 1);
+  expect(second.end).toBeCloseTo(8, 1);
+  expect(second.y).toBeGreaterThan(first.y);
+  expect(first.labelInside && second.labelInside).toBe(true);
+  // A filter hides spans but leaves the others where they were.
+  await page.getByLabel('Tìm issue').fill('Work 2');
+  await expect(page.locator('[data-span]')).toHaveCount(1);
+  expect((await place(2)).start).toBeCloseTo(5, 1);
+  await page.getByLabel('Tìm issue').fill('');
+  await page.route('**/api/issues/11/time-log', (r) =>
+    r.fulfill({
+      json: { activities: [{ value: '9', label: 'Development' }], defaultActivity: '9' },
+    }),
+  );
+  // The full card, with its actions, opens under the span.
+  await expect(page.locator('[data-entry]')).toHaveCount(0);
+  await page.locator('[data-span="2"]').click();
+  await expect(page.locator('[data-span="2"]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-entry="2"]')).toContainText('Progress: 20%');
+  await page
+    .locator('[data-entry="2"]')
+    .getByRole('button', { name: 'Log time issue #11' })
+    .click();
+  await expect(page.getByRole('dialog').getByLabel('Ngày')).toHaveValue('2026-12-01');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-span="2"]').click();
+  await expect(page.locator('[data-entry]')).toHaveCount(0);
+});
+
+test('down the side, progress charges like a battery instead of rising in waves', async ({
+  page,
+}) => {
+  await setup(page);
+  await showRows(page);
+  const charge = (id: number) =>
+    page.locator(`[data-span="${id}"] .entry-water`).evaluate((el) => {
+      const [body, fill] = [el, el.firstElementChild!].map((e) => e.getBoundingClientRect());
+      return {
+        width: fill.width / body.width,
+        height: fill.height / body.height,
+        wave: getComputedStyle(el.firstElementChild!, '::before').content,
+      };
+    });
+  await expect.poll(async () => (await charge(1)).width).toBeCloseTo(0.2, 2);
+  await expect.poll(async () => (await charge(3)).width).toBeCloseTo(1, 2);
+  expect(await charge(1)).toMatchObject({ height: 1, wave: 'none' });
+});
+
+test('down the side, a day over 8h stretches the scale and today is scrolled into view', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1180, height: 2600 });
+  await setup(page);
+  await showRows(page);
+  const today = page.getByRole('region', { name: '2026-12-23' });
+  await expect(today).toBeInViewport();
+  const busy = Array.from({ length: 12 }, (_, i) => entry(200 + i, 11 + (i % 6), '2026-12-02', 1));
+  await page.route('**/api/calendar?*', (r) =>
+    r.fulfill({ json: { month: '2026-12', entries: [...entries, ...busy] } }),
+  );
+  await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+  const day = page.getByRole('region', { name: '2026-12-02' });
+  await expect(day.locator('[data-span]')).toHaveCount(13);
+  await expect(today).toBeInViewport();
+  expect(
+    await page.locator('.trace-bar').evaluateAll((bars) =>
+      bars.every((bar) => {
+        const lane = bar.parentElement!.getBoundingClientRect();
+        const { left, right } = bar.getBoundingClientRect();
+        return left >= lane.left - 1 && right <= lane.right + 1;
+      }),
+    ),
+  ).toBe(true);
+  await page
+    .getByRole('region', { name: 'Lịch time log theo tháng' })
+    .evaluate((el) => (el.scrollLeft = 200));
+  await expect(day.locator('.day-heading')).toBeInViewport({ ratio: 1 });
+  await expect(day.locator('.day-done')).toContainText('1/6');
+});
+
+test('days count finished tasks and cards fill up to their progress', async ({ page }) => {
+  await setup(page);
+  // The two logs of issue 11 count as one task.
+  const done = (date: string) => page.getByRole('region', { name: date }).locator('.day-done');
+  await expect(done('2026-12-01')).toContainText('0/1');
+  await expect(done('2026-12-02')).toContainText('1/1');
+  await expect(done('2026-12-04')).toContainText('0/2');
+  await expect(done('2026-12-06')).toHaveCount(0);
+  await page.getByLabel('Tìm issue').fill('Calendar task 14');
+  await expect(done('2026-12-04')).toContainText('0/2');
+  await page.getByLabel('Tìm issue').fill('');
+  const level = (id: number) =>
+    page
+      .locator(`[data-entry="${id}"] .entry-water`)
+      .evaluate(
+        (el) =>
+          el.firstElementChild!.getBoundingClientRect().height / el.getBoundingClientRect().height,
+      );
+  await expect.poll(() => level(1)).toBeCloseTo(0.2, 2);
+  await expect.poll(() => level(3)).toBeCloseTo(1, 2);
+});
+
+test('the finished count stays unknown while an issue could not be loaded', async ({ page }) => {
+  await setup(page);
+  await page.route(/\/api\/issues\/14$/, (r) =>
+    r.fulfill({ status: 403, json: { code: 'PERMISSION_DENIED', message: 'Không có quyền.' } }),
+  );
+  await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+  await expect(page.locator('[data-entry="5"]')).toContainText('Không tải được');
+  await expect(page.getByRole('region', { name: '2026-12-04' }).locator('.day-done')).toContainText(
+    '–/2',
+  );
 });
 
 test('the sidebar water moves and stays still when reduced motion is requested', async ({

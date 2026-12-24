@@ -133,7 +133,15 @@ export const vi = {
   legendFull: 'Đủ ≥ 8h',
   legendShort: 'Chưa đủ 8h',
   legendWeekend: 'Cuối tuần',
-  legendText: 'Tổng giờ/ngày tính trên toàn bộ time log của bạn, kể cả khi lọc issue.',
+  legendText:
+    'Tổng giờ và số task đã đóng (Closed, Done, Resolved) mỗi ngày tính trên toàn bộ time log của bạn, kể cả khi lọc issue.',
+  waterText: 'Mực nước trong thẻ là Progress.',
+  traceText:
+    'Mỗi thanh là một time log, dài theo số giờ và xếp nối tiếp, phần tô như cục pin là Progress; Redmine không lưu giờ bắt đầu. Bấm vào thanh để mở chi tiết.',
+  layout: 'Kiểu hiển thị',
+  layoutColumns: 'Thứ nằm ngang',
+  layoutRows: 'Thứ nằm dọc',
+  dayDone: 'task đã đóng trong ngày',
   noTimeLogs: 'Không có time log phù hợp trong tháng này.',
   calendarRegion: 'Lịch time log theo tháng',
   weekdays: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
