@@ -6,6 +6,7 @@ import type {
 import { Redmine, REDMINE_URL, type SessionData } from './redmine.ts';
 import { RedmineApi } from './api.ts';
 import { reportFilterOptions, reportOptions, timeReport } from './reports.ts';
+import { teamEntries, teamIssues, teamOptions } from './team.ts';
 import { taskFilterOptions, taskList, taskOptions } from './tasks.ts';
 import {
   errorResponse,
@@ -114,6 +115,12 @@ export class RedmineSessionObject {
         result = await reportOptions(client);
       else if (url.pathname.startsWith('/api/reports/time/options/') && request.method === 'GET')
         result = await reportFilterOptions(client, url.pathname.split('/').at(-1)!);
+      else if (url.pathname === '/api/team' && request.method === 'POST')
+        result = await teamEntries(client, await requestJson(request));
+      else if (url.pathname === '/api/team/options' && request.method === 'GET')
+        result = await teamOptions(client);
+      else if (url.pathname === '/api/team/issues' && request.method === 'POST')
+        result = await teamIssues(client, await requestJson(request));
       else if (url.pathname === '/api/tasks' && request.method === 'POST')
         result = await taskList(client, await requestJson(request));
       else if (url.pathname === '/api/tasks/options' && request.method === 'GET')

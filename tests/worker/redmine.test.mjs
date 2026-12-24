@@ -4,6 +4,7 @@ import { Redmine } from '../../apps/worker/src/redmine.ts';
 import { RedmineApi, monthRange, validDate } from '../../apps/worker/src/api.ts';
 import { RedmineSessionObject } from '../../apps/worker/src/session.ts';
 import { reportFilterOptions, reportOptions, timeReport } from '../../apps/worker/src/reports.ts';
+import { teamEntries, teamIssues, teamOptions } from '../../apps/worker/src/team.ts';
 import { taskFilterOptions, taskList, taskOptions } from '../../apps/worker/src/tasks.ts';
 import { redmineFixture } from './fixture.mjs';
 
@@ -400,6 +401,69 @@ test('related tasks are merged once in order, counted exactly and invalid querie
     taskList(f.client, query({ related: [], ...filter('broken', '*') })),
     (e) => e.code === 'VALIDATION_FAILED' && e.message === 'Broken is invalid',
   );
+});
+
+test('team calendar reads chosen people in parts and looks up their issues together', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  const user = (...values) => ({ key: 'user_id', operator: '=', values });
+  const query = (filters, patch) => ({ month: '2026-12', filters, offset: 0, ...patch });
+  const sent = () => f.calls.filter((c) => c.path === '/time_entries.json');
+  const options = await teamOptions(f.client);
+  assert.ok(options.filters.some((filter) => filter.key === 'user_id' && filter.remote));
+
+  for (const bad of [
+    query([user()]),
+    query([user('me'), user('99')]),
+    query([{ key: 'spent_on', operator: 't', values: [] }]),
+    query([], { offset: -1 }),
+    query([], { month: '2026-13' }),
+    query([], { extra: 1 }),
+    query(null),
+  ])
+    await assert.rejects(teamEntries(f.client, bad), (e) => e.code === 'INVALID_INPUT');
+  assert.equal(sent().length, 0);
+
+  const everyone = await teamEntries(f.client, query([]));
+  assert.deepEqual(
+    everyone.entries.map((e) => [e.id, e.user.id]),
+    [
+      [1, 42],
+      [2, 42],
+      [3, 99],
+      [5, 42],
+    ],
+  );
+  assert.deepEqual([everyone.total, everyone.next], [4, null]);
+  const params = sent()[0].query;
+  assert.deepEqual(params.getAll('f[]'), ['spent_on', '']);
+  assert.deepEqual(params.getAll('v[spent_on][]'), ['2026-12-01', '2026-12-31']);
+  const other = await teamEntries(f.client, query([user('99')]));
+  assert.deepEqual(
+    other.entries.map((e) => e.id),
+    [3],
+  );
+
+  f.mode.repeat = 6;
+  const before = sent().length;
+  const part = await teamEntries(f.client, query([]));
+  assert.deepEqual([part.entries.length, part.total, part.next], [20, 24, 20]);
+  assert.equal(sent().length, before + 10);
+  const rest = await teamEntries(f.client, query([], { offset: 20 }));
+  assert.deepEqual([rest.entries.length, rest.next], [4, null]);
+
+  const issues = await teamIssues(f.client, { ids: [11, 12] });
+  assert.deepEqual(
+    issues.map((issue) => issue.id),
+    [11],
+  );
+  assert.equal(f.calls.at(-1).query.get('issue_id'), '11,12');
+  await assert.rejects(
+    teamIssues(f.client, { ids: [77] }),
+    (e) => e.code === 'UNEXPECTED_RESPONSE',
+  );
+  for (const ids of [[], [0], ['1'], Array.from({ length: 101 }, (_, i) => i + 1)])
+    await assert.rejects(teamIssues(f.client, { ids }), (e) => e.code === 'INVALID_INPUT');
 });
 
 test('Durable Object restores isolated sessions without persisting password and purges logout/expiry', async (t) => {

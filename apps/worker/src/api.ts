@@ -52,7 +52,7 @@ export function validDate(date: unknown): date is string {
     return false;
   }
 }
-function timeEntry(value: unknown): TimeEntry {
+export function timeEntry(value: unknown): TimeEntry {
   if (
     !record(value) ||
     !record(value.user) ||

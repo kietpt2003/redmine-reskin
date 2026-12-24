@@ -31,8 +31,11 @@ const OPERATORS = new Map<string, [number, number]>([
 type Page = { issues: Task[]; total_count: number; offset: number };
 
 /** Reads the filters from Redmine's own issue list, so they follow the account's permissions. */
-export async function taskOptions(client: Redmine): Promise<TaskOptions> {
-  const doc = document(await client.html('issues'));
+export const taskOptions = (client: Redmine): Promise<TaskOptions> => filterPage(client, 'issues');
+
+/** The filters a Redmine page offers, with its groups and operators. */
+export async function filterPage(client: Redmine, path: string): Promise<TaskOptions> {
+  const doc = document(await client.html(path));
   const available = scriptValue(doc, 'availableFilters');
   if (!record(available) || !Object.keys(available).length) fail('UNEXPECTED_RESPONSE');
   // Redmine groups and orders the filters only in its "Add filter" list.
@@ -104,20 +107,27 @@ function validateTasks(input: unknown): asserts input is TaskQuery {
     !Array.isArray(related) ||
     !related.every((key) => RELATIONS.includes(key)) ||
     !SORTS.includes(sort as string) ||
-    !Array.isArray(filters) ||
-    filters.length > 60 ||
     !Array.isArray(offsets) ||
     (offsets.length > 0 && offsets.length !== Math.max(1, related.length)) ||
     !offsets.every((n) => n === null || (Number.isSafeInteger(n) && n >= 0 && n <= 100_000))
   )
     return invalid();
-  const keys = [...related];
+  validateConditions(filters);
+  const keys = [...related, ...filters.map((filter) => filter.key)];
+  if (new Set(keys).size !== keys.length) return invalid();
+}
+
+/** Filters as Redmine takes them: each once, with the values its operator needs. */
+export function validateConditions(filters: unknown): asserts filters is ReportCondition[] {
+  const invalid = () => fail('INVALID_INPUT', 'Bộ lọc không hợp lệ.');
+  if (!Array.isArray(filters) || filters.length > 60) return invalid();
+  const keys = new Set<string>();
   let complete = true;
   for (const filter of filters as unknown[]) {
     exactKeys(filter, ['key', 'operator', 'values']);
     const { key, operator, values } = filter;
-    if (!validKey(key)) return invalid();
-    keys.push(key);
+    if (!validKey(key) || keys.has(key)) return invalid();
+    keys.add(key);
     const [min, max] = OPERATORS.get(operator as string) ?? [1, 0];
     complete &&=
       Array.isArray(values) &&
@@ -125,7 +135,6 @@ function validateTasks(input: unknown): asserts input is TaskQuery {
       values.length <= max &&
       values.every((v) => typeof v === 'string' && v.trim() && [...v].length <= 255);
   }
-  if (new Set(keys).size !== keys.length) return invalid();
   if (!complete) fail('INVALID_INPUT', 'Vui lòng điền đủ giá trị cho các bộ lọc.');
 }
 

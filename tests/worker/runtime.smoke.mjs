@@ -196,6 +196,18 @@ try {
     }),
   );
   assert.deepEqual([tasks.total, tasks.tasks[0].id], [1, 11]);
+  assert.ok((await body(await call('/api/team/options', cookie))).filters.length);
+  const team = await body(
+    await call('/api/team', cookie, {
+      method: 'POST',
+      body: JSON.stringify({ month: '2026-12', filters: [], offset: 0 }),
+    }),
+  );
+  assert.equal(new Set(team.entries.map((entry) => entry.user.id)).size, 2);
+  const found = await body(
+    await call('/api/team/issues', cookie, { method: 'POST', body: JSON.stringify({ ids: [11] }) }),
+  );
+  assert.equal(found[0].id, 11);
   const subtaskForm = await body(await call('/api/issues/11/subtasks?trackerId=5', cookie));
   assert.equal(subtaskForm.parentAllowed, true);
   const subtask = await body(

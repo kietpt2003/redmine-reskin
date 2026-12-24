@@ -17,6 +17,7 @@ export async function redmineFixture() {
     emptyLog: false,
     brokenCreate: false,
     related: null,
+    repeat: 1,
   };
   const calls = [];
   const writes = [];
@@ -186,6 +187,25 @@ var labelDayPlural = "days";</script>`,
         comments: null,
       }));
       const offset = Number(url.searchParams.get('offset') || 0);
+      const people = url.searchParams.getAll('v[user_id][]');
+      if (url.searchParams.has('set_filter')) {
+        const [from, to] = url.searchParams.getAll('v[spent_on][]');
+        const found = all.filter(
+          (e) =>
+            e.spent_on >= from &&
+            e.spent_on <= to &&
+            (!people.length || people.includes(e.user.id === actor ? 'me' : String(e.user.id))),
+        );
+        // A long month: every matching log repeated.
+        const many = Array.from({ length: mode.repeat }, (_, i) =>
+          found.map((e) => ({ ...e, id: e.id + i * 10 })),
+        ).flat();
+        return send(200, {
+          time_entries: many.slice(offset, offset + 2),
+          total_count: many.length,
+          offset,
+        });
+      }
       return send(200, {
         time_entries: all.slice(offset, offset + 2),
         total_count: all.length,
