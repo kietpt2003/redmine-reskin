@@ -132,11 +132,80 @@
   color: #617e91;
   margin-top: 6px;
 }
+.calendar-scope {
+  display: inline-flex;
+  margin-top: 22px;
+  padding: 4px;
+  background: var(--pale);
+  border-radius: 8px;
+}
+.calendar-scope button {
+  padding: 8px 18px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #456071;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+.calendar-scope button[aria-pressed='true'] {
+  color: #087da5;
+  background: white;
+  box-shadow: 0 1px 3px #17364b26;
+}
+.calendar-page .team-filter {
+  margin-top: 12px;
+}
+.team-filter .report-actions {
+  justify-content: flex-end;
+}
+.day-people {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+}
+.person-day {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.person-name {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  color: #456071;
+  background: #f2f5f7;
+  border: 1px solid #cbd8df;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+.person-name[aria-expanded='true'] {
+  font-weight: 650;
+}
+.person-name.full {
+  color: #176343;
+  background: #daf2e4;
+  border-color: #abdcc2;
+}
+.person-name.short {
+  color: #a03845;
+  background: white;
+  border-color: #edbec6;
+}
 .calendar-filters {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr) minmax(0, 1fr);
   gap: 12px;
   margin-top: 22px;
+}
+.several-filters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .calendar-filters input,
 .calendar-filters select {

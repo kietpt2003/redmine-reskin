@@ -150,6 +150,8 @@ export const en: Messages = {
   legendWeekend: 'Weekend',
   legendText:
     'Daily hours and finished tasks (Closed, Done, Resolved) include all your time logs, even when issues are filtered.',
+  legendTeam:
+    'Daily hours and finished tasks (Closed, Done, Resolved) include every loaded time log. A day is green only when everyone reached 8h.',
   waterText: 'The water level in a card is its progress.',
   traceText:
     'Each bar is a time log, as long as its hours and placed one after another, charged like a battery to its progress; Redmine keeps no start times. Select a bar to open it.',
@@ -170,6 +172,24 @@ export const en: Messages = {
   startDate: 'Start date',
   dueDate: 'Due date',
   issueSavedUnverified: (id) => `Issue #${id} saved. Reload to verify the data.`,
+
+  // Calendar of several people
+  calendarScope: 'Calendar scope',
+  onlyMe: 'Mine',
+  severalPeople: 'Several people',
+  loadingFilters: 'Loading the filters from Redmine…',
+  teamHint:
+    'Choose one or more people in the user filter, or select Everyone. Only time logs your account can see are shown.',
+  everyone: 'Everyone',
+  person: 'Logged by',
+  allPeople: 'All',
+  loadedLogs: (loaded, total) => `${number(loaded)} of ${number(total)} time logs loaded…`,
+  peopleTarget: (count) => `Mon–Fri target of ${count} people, holidays included`,
+  peopleFull: (full, count) => `${full}/${count} people at 8h`,
+  partialHours:
+    'The filters leave out time logs, so the hours are not whole days and are not compared with 8h.',
+  completeOwn: (count) =>
+    `${count} issues you logged time on. Other people's issues are not changed.`,
 
   // Issue editor
   editorTitles: { edit: 'Edit issue', status: 'Update status', progress: 'Update progress' },

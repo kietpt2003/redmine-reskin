@@ -217,7 +217,12 @@ export function App() {
             </div>
           </header>
           {tab === 'calendar' ? (
-            <Calendar onExpired={calendarExpired} onBusy={setCalendarBusy} />
+            <Calendar
+              key={profile.id}
+              userId={profile.id}
+              onExpired={calendarExpired}
+              onBusy={setCalendarBusy}
+            />
           ) : tab === 'projects' ? (
             <ProjectExplorer key={profile.id} userId={profile.id} onExpired={calendarExpired} />
           ) : tab === 'tasks' ? (

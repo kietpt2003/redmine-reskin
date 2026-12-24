@@ -134,6 +134,8 @@ export const vi = {
   legendWeekend: 'Cuối tuần',
   legendText:
     'Tổng giờ và số task đã đóng (Closed, Done, Resolved) mỗi ngày tính trên toàn bộ time log của bạn, kể cả khi lọc issue.',
+  legendTeam:
+    'Tổng giờ và số task đã đóng (Closed, Done, Resolved) mỗi ngày tính trên mọi time log đã tải. Ngày chỉ có màu xanh khi tất cả mọi người đủ 8h.',
   waterText: 'Mực nước trong thẻ là Progress.',
   traceText:
     'Mỗi thanh là một time log, dài theo số giờ và xếp nối tiếp, phần tô như cục pin là Progress; Redmine không lưu giờ bắt đầu. Bấm vào thanh để mở chi tiết.',
@@ -154,6 +156,25 @@ export const vi = {
   startDate: 'Bắt đầu',
   dueDate: 'Hạn hoàn thành',
   issueSavedUnverified: (id: number) => `Đã lưu issue #${id}, cần tải lại để xác minh dữ liệu.`,
+
+  // Calendar of several people
+  calendarScope: 'Phạm vi lịch',
+  onlyMe: 'Của tôi',
+  severalPeople: 'Nhiều người',
+  loadingFilters: 'Đang tải bộ lọc từ Redmine…',
+  teamHint:
+    'Chọn một hoặc nhiều người ở bộ lọc người dùng, hoặc bấm Mọi người. Chỉ hiện time log mà tài khoản của bạn được xem.',
+  everyone: 'Mọi người',
+  person: 'Người log time',
+  allPeople: 'Tất cả',
+  loadedLogs: (loaded: number, total: number) =>
+    `Đã tải ${number(loaded)} / ${number(total)} time log…`,
+  peopleTarget: (count: number) => `mục tiêu T2–T6 của ${count} người, chưa trừ ngày lễ`,
+  peopleFull: (full: number, count: number) => `${full}/${count} người đủ 8h`,
+  partialHours:
+    'Bộ lọc đang bỏ bớt time log, nên tổng giờ không phải cả ngày và không được so với 8h.',
+  completeOwn: (count: number) =>
+    `${count} issue bạn đã log time. Issue của người khác không bị đổi.`,
 
   // Issue editor
   editorTitles: {

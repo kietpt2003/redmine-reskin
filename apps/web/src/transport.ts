@@ -23,6 +23,8 @@ import type {
   TaskOptions,
   TaskPage,
   TaskQuery,
+  TeamEntries,
+  TeamQuery,
 } from '../../../packages/contracts/src';
 
 export type AuthTransport = {
@@ -164,6 +166,26 @@ export const tasks: TaskTransport = isDesktop
       filterOptions: (key) => calendarRequest(`tasks/options/${encodeURIComponent(key)}`),
       // Only reads; POST carries the nested filters.
       list: (query) => calendarRequest('tasks', 'POST', query),
+    };
+
+export type TeamTransport = {
+  options(): Promise<TaskOptions>;
+  entries(query: TeamQuery): Promise<TeamEntries>;
+  /** At most 100 at a time; issues the account cannot see are missing. */
+  issues(ids: number[]): Promise<Issue[]>;
+};
+
+export const team: TeamTransport = isDesktop
+  ? {
+      options: () => native('team_options'),
+      entries: (query) => native('team_entries', { query }),
+      issues: (ids) => native('team_issues', { query: { ids } }),
+    }
+  : {
+      options: () => calendarRequest('team/options'),
+      // Only reads; POST carries the nested filters.
+      entries: (query) => calendarRequest('team', 'POST', query),
+      issues: (ids) => calendarRequest('team/issues', 'POST', { ids }),
     };
 
 export const calendar: CalendarTransport = isDesktop

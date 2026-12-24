@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ApiError, CalendarMonth, Issue, TimeEntry } from '../../../../packages/contracts/src';
+import type {
+  ApiError,
+  Issue,
+  ReportCondition,
+  TeamEntries,
+  TimeEntry,
+} from '../../../../packages/contracts/src';
 import { useI18n, type Notice } from '../i18n';
-import { asApiError, calendar } from '../transport';
+import { asApiError, calendar, team } from '../transport';
 import { IssueLink } from '../RedmineLink';
 import { tone } from '../issueTone';
 import { IssueEditor, type EditMode } from './IssueEditor';
 import { DayTrace } from './DayTrace';
+import { PersonDay } from './PersonDay';
+import { TeamFilter } from './TeamFilter';
 import { Water } from './Water';
 import { TimeLogDialog } from './TimeLogDialog';
 import './calendar.css';
@@ -13,7 +21,14 @@ import './calendar.css';
 const monthOf = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 const dateText = (date: string | null) => (date ? date.split('-').reverse().join('/') : '—');
-type Snapshot = CalendarMonth & { issues: Record<number, Issue>; failed: number[] };
+type Snapshot = {
+  month: string;
+  entries: TimeEntry[];
+  issues: Record<number, Issue>;
+  failed: number[];
+};
+/** Filters that choose people; any other one leaves out part of their hours. */
+const aboutPeople = ({ key }: ReportCondition) => key === 'user_id' || key.startsWith('user.');
 const FINISHED = ['closed', 'done', 'resolved'];
 const finished = (issue: Issue) => FINISHED.includes(issue.status.name.trim().toLowerCase());
 /** Where the weekdays run: across the top (`columns`) or down the side (`rows`). */
@@ -33,9 +48,11 @@ type QueueItem = {
   message?: string;
 };
 export function Calendar({
+  userId,
   onExpired,
   onBusy,
 }: {
+  userId: number;
   onExpired(error: ApiError): void;
   onBusy(busy: boolean): void;
 }) {
@@ -48,6 +65,11 @@ export function Calendar({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [revision, setRevision] = useState(0);
+  // Whose time logs are shown: null for the signed-in user's own.
+  const [scope, setScope] = useState<ReportCondition[] | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [loaded, setLoaded] = useState<{ count: number; total: number } | null>(null);
+  const [person, setPerson] = useState('');
   const [project, setProject] = useState('');
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
@@ -75,8 +97,48 @@ export function Calendar({
     setDetailsLoading(false);
     setError('');
     setData(null);
+    setLoaded(null);
+    /** A team's month comes in parts, and its issues in lots of 100. */
+    async function readTeam(filters: ReportCondition[]) {
+      const found = new Map<number, TimeEntry>();
+      for (let offset: number | null = 0; offset !== null;) {
+        const part: TeamEntries = await team.entries({ month, filters, offset });
+        if (!active) return;
+        for (const entry of part.entries) found.set(entry.id, entry);
+        offset = part.next;
+        setLoaded({ count: found.size, total: part.total });
+      }
+      const entries = [...found.values()];
+      setData({ month, entries, issues: {}, failed: [] });
+      setLoading(false);
+      setDetailsLoading(true);
+      const ids = [...new Set(entries.flatMap((entry) => (entry.issue ? [entry.issue.id] : [])))];
+      for (let i = 0; i < ids.length; i += 100) {
+        const lot = ids.slice(i, i + 100);
+        let issues: Issue[] = [];
+        try {
+          issues = await team.issues(lot);
+        } catch (failure: unknown) {
+          if (asApiError(failure).code === 'SESSION_EXPIRED') throw failure;
+        }
+        if (!active) return;
+        const read = Object.fromEntries(issues.map((issue) => [issue.id, issue]));
+        setData(
+          (prev) =>
+            prev && {
+              ...prev,
+              issues: { ...prev.issues, ...read },
+              failed: [...prev.failed, ...lot.filter((id) => !read[id])],
+            },
+        );
+      }
+    }
     async function load() {
       try {
+        if (scope) {
+          await readTeam(scope);
+          return;
+        }
         const result = await calendar.month(month);
         if (!active) return;
         if (result.month !== month)
@@ -132,7 +194,7 @@ export function Calendar({
     return () => {
       active = false;
     };
-  }, [month, revision, onExpired]);
+  }, [month, scope, revision, onExpired]);
 
   useEffect(() => {
     onBusy(running || !!editing || !!logging);
@@ -158,6 +220,29 @@ export function Calendar({
     for (const date of Object.keys(daily)) daily[date] = Math.round(daily[date] * 1e6) / 1e6;
     return daily;
   }, [data, month]);
+  // Each person's hours by day, as 8h is a target for one person.
+  const personal = useMemo(() => {
+    const hours: Record<string, number> = {};
+    for (const { user, spent_on, hours: h } of data?.month === month ? data.entries : []) {
+      const key = `${user.id}|${spent_on}`;
+      hours[key] = Math.round(((hours[key] ?? 0) + h) * 1e6) / 1e6;
+    }
+    return hours;
+  }, [data, month]);
+  const hoursOf = (user: number, date: string) => personal[`${user}|${date}`] ?? 0;
+  const partial = !!scope?.some((filter) => !aboutPeople(filter));
+  const people = [...new Map(entries.map((e) => [e.user.id, e.user.name])).entries()].sort((a, b) =>
+    a[1].localeCompare(b[1]),
+  );
+  // People chosen by name count even without a time log.
+  const chosen = scope?.find(({ key, operator }) => key === 'user_id' && operator === '=');
+  const chosenIds = new Set(chosen?.values.map((id) => (id === 'me' ? userId : Number(id))));
+  const headcount = scope ? Math.max(1, people.length, chosenIds.size) : 1;
+  const fullOn = (date: string) => people.filter(([id]) => hoursOf(id, date) >= 8).length;
+  const isFull = (date: string) => (scope ? fullOn(date) >= headcount : (totals[date] ?? 0) >= 8);
+  // Whether every time log of the signed-in user is among those loaded.
+  const mineShown =
+    !scope || (!partial && scope.length === (chosen ? 1 : 0) && (!chosen || chosenIds.has(userId)));
   const projects = [
     ...new Map(entries.map((e) => [String(e.project.id), e.project.name])).entries(),
   ].sort((a, b) => a[1].localeCompare(b[1]));
@@ -170,15 +255,20 @@ export function Calendar({
     return (
       (!project || String(e.project.id) === project) &&
       (!status || String(issue?.status.id) === status) &&
-      (!hoursFilter ||
-        (hoursFilter === 'full' ? totals[e.spent_on] >= 8 : totals[e.spent_on] < 8)) &&
+      (!hoursFilter || (hoursFilter === 'full') === hoursOf(e.user.id, e.spent_on) >= 8) &&
+      (!person || String(e.user.id) === person) &&
       (!term ||
-        `${e.issue?.id ?? ''} ${issue?.subject ?? ''} ${e.project.name} ${e.comments}`
+        `${e.issue?.id ?? ''} ${issue?.subject ?? ''} ${e.project.name} ${e.comments} ${scope ? e.user.name : ''}`
           .toLowerCase()
           .includes(term))
     );
   });
-  const ids = [...new Set(filtered.flatMap((e) => (e.issue ? [e.issue.id] : [])))];
+  // Never finishes issues in bulk that only other people worked on.
+  const ids = [
+    ...new Set(
+      filtered.flatMap((e) => (e.issue && (!scope || e.user.id === userId) ? [e.issue.id] : [])),
+    ),
+  ];
   const [year, monthNumber] = month.split('-').map(Number);
   const firstYear = Math.min(year, today.getFullYear() - 10);
   const lastYear = Math.max(year, today.getFullYear() + 1);
@@ -189,8 +279,9 @@ export function Calendar({
     new Date(year, monthNumber - 1, i + 1).getDay(),
   ).filter((d) => d !== 0 && d !== 6).length;
   const total = Object.values(totals).reduce((sum, h) => sum + h, 0);
-  const scale = Math.max(8, Math.ceil(Math.max(0, ...Object.values(totals))));
-  const fullDays = Object.values(totals).filter((h) => h >= 8).length;
+  const scale = Math.max(8, Math.ceil(Math.max(0, ...Object.values(scope ? personal : totals))));
+  const fullDays = Object.keys(totals).filter(isFull).length;
+  const target = workingDays * 8 * headcount;
   const processed = queue.filter(
     (item) => item.state !== 'waiting' && item.state !== 'processing',
   ).length;
@@ -200,10 +291,21 @@ export function Calendar({
   function changeMonth(next: string) {
     if (!/^\d{4}-\d{2}$/.test(next) || next < '1900-01' || next > '9999-12' || disabled) return;
     setMonth(next);
+    clearFilters();
+  }
+  function clearFilters() {
+    setPerson('');
     setProject('');
     setStatus('');
     setQueue([]);
     setNotice(null);
+  }
+  function changeScope(next: ReportCondition[] | null) {
+    if (disabled) return;
+    setHoursFilter('');
+    clearFilters();
+    // Applying the same filters again reads the calendar again.
+    setScope(next);
   }
   function changeLayout(next: Layout) {
     setLayout(next);
@@ -377,6 +479,24 @@ export function Calendar({
     );
   };
 
+  /** A day's time logs, of one person when the calendar shows several. */
+  const logs = (date: string, shown: TimeEntry[], user?: number) => {
+    const own = (e: TimeEntry) => user === undefined || e.user.id === user;
+    return layout === 'columns' ? (
+      <div className="day-entries">{shown.filter(own).map(card)}</div>
+    ) : (
+      <DayTrace
+        entries={entries.filter((e) => e.spent_on === date && own(e))}
+        shown={shown.filter(own)}
+        scale={scale}
+        issues={issues}
+        opened={opened}
+        onToggle={(id) => setOpened((now) => (now === id ? null : id))}
+        card={card}
+      />
+    );
+  };
+
   return (
     <main className="calendar-page">
       <div className="calendar-title">
@@ -453,21 +573,73 @@ export function Calendar({
           <span>
             {m.logged}{' '}
             <strong>
-              {snapshot ? m.number(total) : '—'} / {workingDays * 8}h
+              {snapshot ? m.number(total) : '—'}
+              {partial ? 'h' : ` / ${m.number(target)}h`}
             </strong>
           </span>
-          <progress
-            aria-label={m.loggedInMonth}
-            max={workingDays * 8}
-            value={Math.min(total, workingDays * 8)}
-          />
-          <small>
-            {snapshot ? m.fullDays(fullDays) : ''}
-            {m.monthTarget}
-          </small>
+          {partial ? (
+            <small>{m.partialHours}</small>
+          ) : (
+            <>
+              <progress aria-label={m.loggedInMonth} max={target} value={Math.min(total, target)} />
+              <small>
+                {snapshot ? m.fullDays(fullDays) : ''}
+                {scope ? m.peopleTarget(headcount) : m.monthTarget}
+              </small>
+            </>
+          )}
         </div>
       </div>
-      <div className="calendar-filters">
+      <div className="calendar-scope" role="group" aria-label={m.calendarScope}>
+        <button
+          type="button"
+          aria-pressed={!choosing}
+          disabled={disabled}
+          onClick={() => {
+            setChoosing(false);
+            if (scope) changeScope(null);
+          }}
+        >
+          {m.onlyMe}
+        </button>
+        <button
+          type="button"
+          aria-pressed={choosing}
+          disabled={disabled}
+          onClick={() => setChoosing(true)}
+        >
+          {m.severalPeople}
+        </button>
+      </div>
+      {choosing && (
+        <TeamFilter
+          applied={scope}
+          disabled={disabled || loading}
+          onApply={changeScope}
+          onExpired={onExpired}
+        />
+      )}
+      <div className={`calendar-filters ${scope ? 'several-filters' : ''}`}>
+        {scope && (
+          <label>
+            {m.person}
+            <select
+              aria-label={m.person}
+              value={person}
+              disabled={disabled || loading}
+              onChange={(e) => setPerson(e.target.value)}
+            >
+              <option value="">
+                {m.allPeople} ({people.length})
+              </option>
+              {people.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           {m.project}
           <select
@@ -505,7 +677,7 @@ export function Calendar({
           <select
             aria-label={m.dayHours}
             value={hoursFilter}
-            disabled={disabled || loading}
+            disabled={disabled || loading || partial}
             onChange={(e) => setHoursFilter(e.target.value)}
           >
             <option value="">{m.allDays}</option>
@@ -543,7 +715,9 @@ export function Calendar({
         >
           {running ? m.updating : m.completeAll}
         </button>
-        <span>{m.completeScope(ids.length, monthNumber, year)}</span>
+        <span>
+          {scope ? m.completeOwn(ids.length) : m.completeScope(ids.length, monthNumber, year)}
+        </span>
       </div>
       {notice && (
         <p className="calendar-notice" role="status">
@@ -560,7 +734,7 @@ export function Calendar({
       )}
       {loading && (
         <p role="status" className="calendar-notice">
-          {m.loadingMonth(month)}
+          {loaded ? m.loadedLogs(loaded.count, loaded.total) : m.loadingMonth(month)}
         </p>
       )}
       {detailsLoading && (
@@ -601,7 +775,7 @@ export function Calendar({
         {m.legendShort} <span className="legend-weekend" />
         {m.legendWeekend}
         <small>
-          {m.legendText} {layout === 'rows' ? m.traceText : m.waterText}
+          {scope ? m.legendTeam : m.legendText} {layout === 'rows' ? m.traceText : m.waterText}
         </small>
       </p>
       {!loading && !error && !filtered.length && (
@@ -645,7 +819,7 @@ export function Calendar({
                 aria-label={date}
                 aria-current={date === todayDate ? 'date' : undefined}
                 data-hours={dayHours}
-                className={`calendar-day ${loading || error ? '' : dayHours >= 8 ? 'full' : dayHours > 0 || (!weekend && date <= todayDate) ? 'short' : weekend ? 'weekend' : ''}`}
+                className={`calendar-day ${loading || error ? '' : partial ? (weekend ? 'weekend' : '') : isFull(date) ? 'full' : dayHours > 0 || (!weekend && date <= todayDate) ? 'short' : weekend ? 'weekend' : ''}`}
               >
                 <div className="day-heading">
                   <strong>
@@ -662,23 +836,41 @@ export function Calendar({
                       <span className="visually-hidden"> {m.dayDone}</span>
                     </b>
                   )}
-                  <span className="day-hours">{snapshot ? `${m.number(dayHours)} / 8h` : ''}</span>
+                  <span
+                    className="day-hours"
+                    title={
+                      scope && snapshot && !partial
+                        ? m.peopleFull(fullOn(date), headcount)
+                        : undefined
+                    }
+                  >
+                    {snapshot &&
+                      (partial
+                        ? `${m.number(dayHours)}h`
+                        : `${m.number(dayHours)} / ${m.number(8 * headcount)}h`)}
+                  </span>
                 </div>
-                {layout === 'columns' ? (
-                  <div className="day-entries">{!loading && dayEntries.map(card)}</div>
-                ) : (
-                  !!dayEntries.length && (
-                    <DayTrace
-                      entries={entries.filter((e) => e.spent_on === date)}
-                      shown={dayEntries}
-                      scale={scale}
-                      issues={issues}
-                      opened={opened}
-                      onToggle={(id) => setOpened((now) => (now === id ? null : id))}
-                      card={card}
-                    />
-                  )
-                )}
+                {!loading &&
+                  !!dayEntries.length &&
+                  (scope ? (
+                    <div className="day-people">
+                      {people
+                        .filter(([id]) => dayEntries.some((e) => e.user.id === id))
+                        .map(([id, name]) => (
+                          <PersonDay
+                            key={`${id}-${layout}`}
+                            name={name}
+                            hours={hoursOf(id, date)}
+                            complete={!partial}
+                            startOpen={headcount <= 3}
+                          >
+                            {() => logs(date, dayEntries, id)}
+                          </PersonDay>
+                        ))}
+                    </div>
+                  ) : (
+                    logs(date, dayEntries)
+                  ))}
               </section>
             );
           })}
@@ -693,7 +885,9 @@ export function Calendar({
           subject={issues[logging.id]?.subject ?? ''}
           initialDate={logging.date}
           loggedOn={(date) =>
-            snapshot && date.startsWith(`${month}-`) ? (totals[date] ?? 0) : null
+            snapshot && mineShown && date.startsWith(`${month}-`)
+              ? ((scope ? hoursOf(userId, date) : totals[date]) ?? 0)
+              : null
           }
           onExpired={onExpired}
           onClose={() => setLogging(null)}
@@ -702,7 +896,8 @@ export function Calendar({
             setRevision((v) => v + 1);
           }}
           onSaved={({ entry }, date, hours) => {
-            if (!entry) setRevision((v) => v + 1);
+            // Redmine decides whether the new log matches the filters.
+            if (!entry || (scope && !mineShown)) setRevision((v) => v + 1);
             else if (entry.spent_on.startsWith(`${month}-`))
               setData((prev) => (prev ? { ...prev, entries: [...prev.entries, entry] } : prev));
             setNotice({ text: (m) => m.timeLogged(hours, logging.id, dateText(date)) });
