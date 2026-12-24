@@ -3,5 +3,5 @@
   "identifier": "main",
   "description": "Local app window only; no remote origins or filesystem/shell access.",
   "windows": ["main"],
-  "permissions": ["core:default", "allow-auth", "allow-calendar", "allow-projects"]
+  "permissions": ["core:default", "allow-auth", "allow-calendar", "allow-reports", "allow-projects"]
 }
