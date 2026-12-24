@@ -45,13 +45,13 @@ export const en: Messages = {
 
   // Sign in
   checkingSession: 'Checking your session…',
-  storyEyebrow: 'YOUR TEAM’S WORKSPACE',
-  storyTitle1: 'The same team.',
+  storyEyebrow: 'A WORKSPACE FOR DEEP WORK',
+  storyTitle1: 'One professional team.',
   storyTitle2: 'A new way',
   storyTitle3: 'to work.',
   storyText1: 'Connect to the work you know,',
   storyText2: 'in a tidier space.',
-  builtFor: 'BUILT FOR ESTUARY SOLUTIONS',
+  builtFor: 'BUILT BY ESTUARY SOLUTIONS',
   openRedmine: 'Open original Redmine',
   welcomeBack: 'WELCOME BACK',
   signInTitle1: 'Sign in to',

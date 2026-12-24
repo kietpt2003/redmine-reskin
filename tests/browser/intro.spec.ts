@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { versionFromSubjects } from '../../scripts/app-version.mjs';
+import { useVietnamese } from './fixtures';
 
 const redmineUrl = 'https://redmine.estuary.solutions/';
 const profile = { id: 42, login: 'demo.user', displayName: 'Demo User' };
@@ -12,7 +13,8 @@ const signIn = (page: Page) =>
   page.getByRole('heading', { name: 'Đăng nhập vào không gian của bạn.' });
 const intro = (page: Page) => page.getByRole('main', { name: 'Giới thiệu đội ngũ phát triển' });
 
-async function anonymous(page: Page) {
+async function anonymous(page: Page, locale?: 'default') {
+  if (!locale) await useVietnamese(page);
   await page.route('**/api/auth/me', (r) => r.fulfill({ json: { redmineUrl, profile: null } }));
 }
 
@@ -60,6 +62,7 @@ test('the intro ends by itself and with Escape', async ({ page, context }) => {
 });
 
 test('desktop also starts with the intro and skips to sign-in', async ({ page }) => {
+  await useVietnamese(page);
   await page.addInitScript((redmineUrl) => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {
       invoke: async () => ({ redmineUrl, profile: null }),
@@ -83,6 +86,9 @@ test('shows the company name and the version and commit of Git', async ({ page }
     page.getByText(`v${version} · ${git('rev-parse', '--short=7', 'HEAD')}`),
   ).toBeVisible();
   await expect(page.getByText('© Estuary Solutions · Nội bộ công ty')).toBeVisible();
+  await expect(page.getByText('KHÔNG GIAN LÀM VIỆC CHUYÊN SÂU')).toBeVisible();
+  await expect(page.getByText('Cùng một đội ngũ chuyên nghiệp.')).toBeVisible();
+  await expect(page.getByText('ĐƯỢC XÂY DỰNG BỞI ESTUARY SOLUTIONS')).toBeVisible();
   await expect(page.locator('.brand')).toContainText('Estuary Solutions');
   await expect(page).toHaveTitle('Estuary Solutions · Redmine');
 });
@@ -109,13 +115,15 @@ test('the blue panel moves, but stays still when reduced motion is requested', a
   await expect.poll(running).toBe(0);
 });
 
-test('switching to English updates the page and visible errors, and is remembered', async ({
+test('starts in English, translates visible errors and remembers the chosen language', async ({
   page,
 }) => {
-  await anonymous(page);
+  await anonymous(page, 'default');
   await page.goto('/');
-  await page.getByRole('button', { name: 'English' }).click();
   await page.getByRole('button', { name: 'Skip' }).click();
+  await expect(page.getByText('A WORKSPACE FOR DEEP WORK')).toBeVisible();
+  await expect(page.getByText('One professional team.')).toBeVisible();
+  await expect(page.getByText('BUILT BY ESTUARY SOLUTIONS')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in to your workspace.' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
@@ -141,13 +149,15 @@ test('switching to English updates the page and visible errors, and is remembere
   await page.route('**/api/auth/me', (r) => r.fulfill({ json: { redmineUrl, profile } }));
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Hello, Demo User.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Tiếng Việt' }).click();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Xin chào, Demo User.' })).toBeVisible();
 });
 
 test('no Vietnamese interface text is left in English', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-23T10:00:00Z'));
   await page.addInitScript(() => {
     sessionStorage.setItem('estuary.introSeen', '1');
-    localStorage.setItem('estuary.locale', 'en');
   });
   const ref = (id: number, name: string) => ({ id, name });
   const issue = {

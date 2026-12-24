@@ -22,9 +22,9 @@ const names: Record<Locale, string> = { vi: 'Tiếng Việt', en: 'English' };
 
 function storedLocale(): Locale {
   try {
-    return localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'vi';
+    return localStorage.getItem(STORAGE_KEY) === 'vi' ? 'vi' : 'en';
   } catch {
-    return 'vi';
+    return 'en';
   }
 }
 

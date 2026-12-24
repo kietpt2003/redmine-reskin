@@ -34,7 +34,7 @@ test('login submits only credentials, clears password and restores session on re
   expect(calls).toBe(1);
   expect(
     await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)]),
-  ).toEqual([[], ['estuary.introSeen']]);
+  ).toEqual([['estuary.locale'], ['estuary.introSeen']]);
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: connected }));
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Xin chào, Demo User.' })).toBeVisible();

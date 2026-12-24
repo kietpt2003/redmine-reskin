@@ -28,13 +28,13 @@ export const vi = {
 
   // Sign in
   checkingSession: 'Đang kiểm tra phiên đăng nhập…',
-  storyEyebrow: 'KHÔNG GIAN LÀM VIỆC CỦA ĐỘI NGŨ',
-  storyTitle1: 'Cùng một đội ngũ.',
+  storyEyebrow: 'KHÔNG GIAN LÀM VIỆC CHUYÊN SÂU',
+  storyTitle1: 'Cùng một đội ngũ chuyên\u00a0nghiệp.',
   storyTitle2: 'Một nhịp làm việc',
   storyTitle3: 'mới.',
   storyText1: 'Kết nối với công việc quen thuộc,',
   storyText2: 'trong một không gian gọn gàng hơn.',
-  builtFor: 'ĐƯỢC XÂY DỰNG CHO ESTUARY SOLUTIONS',
+  builtFor: 'ĐƯỢC XÂY DỰNG BỞI ESTUARY SOLUTIONS',
   openRedmine: 'Mở Redmine gốc',
   welcomeBack: 'CHÀO MỪNG TRỞ LẠI',
   signInTitle1: 'Đăng nhập vào',
