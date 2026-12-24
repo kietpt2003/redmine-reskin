@@ -173,6 +173,59 @@ test('time logging validates input, returns project activities and never retries
   );
 });
 
+test('subtasks use the actual form, keep the parent and are created exactly once', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  const first = await f.api.subtaskForm(11, null);
+  assert.equal(first.trackerId, 3);
+  assert.equal(first.parentAllowed, false);
+  const form = await f.api.subtaskForm(11, 5);
+  assert.equal(form.parentAllowed, true);
+  assert.deepEqual(
+    form.fields.map((field) => [field.label, field.required]),
+    [
+      ['Subject', true],
+      ['Ưu tiên', false],
+      ['Team', true],
+    ],
+  );
+  const subject = { key: 'issue[subject]', values: ['New subtask'] };
+  const team = { key: 'issue[custom_field_values][12]', values: ['MB'] };
+  for (const bad of [
+    { trackerId: 3, changes: [subject, team] },
+    { trackerId: 9, changes: [subject, team] },
+    { trackerId: 5, changes: [subject] },
+    { trackerId: 5, changes: [subject, team, { key: 'issue[admin]', values: ['no'] }] },
+    { trackerId: 5, changes: [subject, team, { key: 'issue[parent_issue_id]', values: ['12'] }] },
+  ])
+    await assert.rejects(f.api.createSubtask(11, bad), (e) => e.code === 'VALIDATION_FAILED');
+  assert.equal(f.created.length, 0);
+
+  const input = { trackerId: 5, changes: [subject, team] };
+  const saved = await f.api.createSubtask(11, input);
+  assert.equal(saved.id, 101);
+  assert.equal(saved.task.subject, 'New subtask');
+  assert.deepEqual(saved.task.parent, { id: 11 });
+  assert.deepEqual(Object.fromEntries(f.created[0]), {
+    authenticity_token: 'csrf&fixture',
+    'issue[tracker_id]': '5',
+    'issue[parent_issue_id]': '11',
+    'issue[subject]': 'New subtask',
+    'issue[priority_id]': '2',
+    'issue[custom_field_values][12]': 'MB',
+  });
+
+  f.mode.rejectWrite = true;
+  await assert.rejects(
+    f.api.createSubtask(11, input),
+    (e) => e.code === 'VALIDATION_FAILED' && e.message === 'Due date is invalid',
+  );
+  f.mode.rejectWrite = false;
+  f.mode.brokenCreate = true;
+  await assert.rejects(f.api.createSubtask(11, input), (e) => e.code === 'UPSTREAM_UNAVAILABLE');
+  assert.equal(f.created.length, 3);
+});
+
 test('project explorer filters ancestors/descendants, inactive status, dates and assignment', async (t) => {
   const f = await fixture(t);
   await f.client.login(credentials());

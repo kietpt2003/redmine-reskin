@@ -10,6 +10,8 @@ export const serverMessages: Record<string, string> = {
   'Dữ liệu không đúng tháng đã chọn.': 'The data does not match the selected month.',
   'Không nhận được xác nhận từ Redmine. Time log có thể đã được ghi; hãy tải lại lịch để kiểm tra trước khi log lại.':
     'Redmine did not confirm. The time may already be logged; reload the calendar and check before logging again.',
+  'Không nhận được xác nhận từ Redmine. Subtask có thể đã được tạo; hãy đồng bộ để kiểm tra trước khi tạo lại.':
+    'Redmine did not confirm. The subtask may already exist; sync and check before creating it again.',
 
   // Sessions and connection
   'Dữ liệu nhập không hợp lệ.': 'The input is not valid.',
@@ -88,6 +90,12 @@ export const serverMessages: Record<string, string> = {
     'Saved, but the issue could not be reloaded. Reload to verify before continuing.',
   'Đã lưu nhưng chưa tải lại được issue; tải lại để xác minh trước khi thao tác tiếp.':
     'Saved, but the issue could not be reloaded. Reload to verify before continuing.',
+  'Bạn không có quyền tạo issue trong dự án này.':
+    'You do not have permission to create issues in this project.',
+  'Tracker này không dùng được trong dự án.': 'This tracker is not available in the project.',
+  'Tracker này không cho phép đặt issue cha. Hãy chọn tracker khác.':
+    'This tracker does not allow a parent issue. Choose another tracker.',
+  'Vui lòng điền đủ các trường bắt buộc.': 'Please fill in all required fields.',
 
   // Field labels used when the Redmine form has none
   'Tiêu đề': 'Subject',

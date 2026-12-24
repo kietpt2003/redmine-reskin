@@ -375,6 +375,7 @@ async fn calendar_routes_require_session_and_mutations_require_exact_origin() {
         "/api/issues/11",
         "/api/issues/11/editor",
         "/api/issues/11/time-log",
+        "/api/issues/11/subtasks",
         "/api/projects/explorer?onlyMine=true&projectIds=1,2",
     ] {
         let response = app
@@ -389,6 +390,7 @@ async fn calendar_routes_require_session_and_mutations_require_exact_origin() {
         (Method::POST, "/api/reports/time"),
         (Method::POST, "/api/issues/11/complete"),
         (Method::POST, "/api/issues/11/time-log"),
+        (Method::POST, "/api/issues/11/subtasks"),
         (Method::PATCH, "/api/issues/11"),
     ] {
         for origin in [None, Some("http://untrusted.invalid")] {

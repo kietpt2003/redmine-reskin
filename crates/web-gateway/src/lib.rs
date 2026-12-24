@@ -11,6 +11,7 @@ use redmine_core::{ApiError, AuthStatus, ErrorCode, LoginInput, REDMINE_URL, val
 use redmine_core::{CalendarMonth, CompletionResult, Issue, IssueEditor, IssueSave, IssueUpdate};
 use redmine_core::{ExplorerData, ExplorerQuery, business_error};
 use redmine_core::{FieldOption, ReportOptions, ReportQuery, TimeReport};
+use redmine_core::{SubtaskForm, SubtaskInput, SubtaskSave};
 use redmine_core::{TimeLogForm, TimeLogInput, TimeLogSave};
 use std::{
     collections::HashMap,
@@ -212,6 +213,10 @@ pub fn api_router(state: AppState) -> Router {
         .route(
             "/api/issues/{id}/time-log",
             get(time_log_form).post(log_time),
+        )
+        .route(
+            "/api/issues/{id}/subtasks",
+            get(subtask_form).post(create_subtask),
         )
         .route("/api/projects/explorer", get(explorer))
         .layer(DefaultBodyLimit::max(128 * 1024))
@@ -475,6 +480,40 @@ async fn log_time(
         .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
     let Json(input) = input.map_err(|_| ApiError::new(ErrorCode::InvalidInput))?;
     session_result(&state, &headers, client.log_time(id, &input).await).await
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SubtaskParams {
+    tracker_id: Option<u32>,
+}
+
+async fn subtask_form(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<u32>,
+    Query(params): Query<SubtaskParams>,
+) -> Result<Json<SubtaskForm>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    let result = client.subtask_form(id, params.tracker_id).await;
+    session_result(&state, &headers, result).await
+}
+
+async fn create_subtask(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<u32>,
+    input: Result<Json<SubtaskInput>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<SubtaskSave>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    let Json(input) = input.map_err(|_| ApiError::new(ErrorCode::InvalidInput))?;
+    session_result(&state, &headers, client.create_subtask(id, &input).await).await
 }
 
 #[derive(serde::Deserialize)]

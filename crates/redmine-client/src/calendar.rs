@@ -474,33 +474,26 @@ fn supported_key(key: &str) -> bool {
             .is_some_and(|id| !id.is_empty() && id.bytes().all(|c| c.is_ascii_digit()))
 }
 
-fn parse_editor(body: &str, issue: Issue) -> Result<Editable, ApiError> {
-    let doc = Html::parse_document(body);
-    let form = doc
-        .select(&selector("form#issue-form"))
-        .next()
-        .ok_or_else(|| {
-            business_error(
-                ErrorCode::PermissionDenied,
-                "Bạn không có quyền sửa issue này.",
-            )
-        })?;
-    let token = form
-        .select(&selector("input[name='authenticity_token']"))
+pub(super) fn csrf_token(form: scraper::ElementRef) -> Result<Zeroizing<String>, ApiError> {
+    form.select(&selector("input[name='authenticity_token']"))
         .next()
         .and_then(|n| n.value().attr("value"))
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| ApiError::new(ErrorCode::UnexpectedResponse))?;
-    let lock = form
-        .select(&selector("input[name='issue[lock_version]']"))
-        .next()
-        .and_then(|n| n.value().attr("value"))
-        .ok_or_else(|| ApiError::new(ErrorCode::UnexpectedResponse))?;
+        .map(|s| Zeroizing::new(s.into()))
+        .ok_or_else(|| ApiError::new(ErrorCode::UnexpectedResponse))
+}
+
+/// `creating` also reads the tracker and the required marks of Redmine's new issue form.
+pub(super) fn parse_fields(
+    doc: &Html,
+    form: scraper::ElementRef,
+    creating: bool,
+) -> Vec<IssueField> {
     let mut fields = Vec::new();
     for node in form.select(&selector("input[name], select[name], textarea[name]")) {
         let attr = node.value();
         let key = attr.attr("name").unwrap_or_default();
-        if !supported_key(key)
+        if !(supported_key(key) || creating && key == "issue[tracker_id]")
             || attr.attr("disabled").is_some()
             || attr.attr("readonly").is_some()
             || node
@@ -517,9 +510,14 @@ fn parse_editor(body: &str, issue: Issue) -> Result<Editable, ApiError> {
             continue;
         }
         let id = attr.attr("id").unwrap_or_default();
-        let label = doc
+        let label_node = doc
             .select(&selector("label[for]"))
-            .find(|n| n.value().attr("for") == Some(id))
+            .find(|n| n.value().attr("for") == Some(id));
+        // Redmine marks required fields only in the label.
+        let marked = creating
+            && (key == "issue[subject]"
+                || label_node.is_some_and(|n| n.select(&selector(".required")).next().is_some()));
+        let label = label_node
             .map(|n| {
                 n.text()
                     .collect::<String>()
@@ -588,12 +586,35 @@ fn parse_editor(body: &str, issue: Issue) -> Result<Editable, ApiError> {
             key: key.into(),
             label,
             kind: kind.into(),
-            required: attr.attr("required").is_some() || attr.classes().any(|c| c == "required"),
+            required: marked
+                || attr.attr("required").is_some()
+                || attr.classes().any(|c| c == "required"),
             multiple,
             values,
             options,
         });
     }
+    fields
+}
+
+fn parse_editor(body: &str, issue: Issue) -> Result<Editable, ApiError> {
+    let doc = Html::parse_document(body);
+    let form = doc
+        .select(&selector("form#issue-form"))
+        .next()
+        .ok_or_else(|| {
+            business_error(
+                ErrorCode::PermissionDenied,
+                "Bạn không có quyền sửa issue này.",
+            )
+        })?;
+    let token = csrf_token(form)?;
+    let lock = form
+        .select(&selector("input[name='issue[lock_version]']"))
+        .next()
+        .and_then(|n| n.value().attr("value"))
+        .ok_or_else(|| ApiError::new(ErrorCode::UnexpectedResponse))?;
+    let fields = parse_fields(&doc, form, false);
     if fields.is_empty() {
         return Err(ApiError::new(ErrorCode::PermissionDenied));
     }
@@ -603,7 +624,7 @@ fn parse_editor(body: &str, issue: Issue) -> Result<Editable, ApiError> {
             lock_version: lock.into(),
             fields,
         },
-        token: Zeroizing::new(token.into()),
+        token,
     })
 }
 
@@ -617,18 +638,21 @@ fn validate_changes(input: &IssueUpdate, editor: &IssueEditor) -> Result<(), Api
             "Chọn từ 1 đến 100 trường để cập nhật issue.",
         ));
     }
+    validate_fields(&input.changes, &editor.fields)
+}
+
+pub(super) fn validate_fields(
+    changes: &[FieldChange],
+    fields: &[IssueField],
+) -> Result<(), ApiError> {
     let mut seen = HashSet::new();
-    for change in &input.changes {
-        let field = editor
-            .fields
-            .iter()
-            .find(|f| f.key == change.key)
-            .ok_or_else(|| {
-                business_error(
-                    ErrorCode::ValidationFailed,
-                    "Trường cần cập nhật không được phép sửa trong workflow hiện tại.",
-                )
-            })?;
+    for change in changes {
+        let field = fields.iter().find(|f| f.key == change.key).ok_or_else(|| {
+            business_error(
+                ErrorCode::ValidationFailed,
+                "Trường cần cập nhật không được phép sửa trong workflow hiện tại.",
+            )
+        })?;
         if !seen.insert(&change.key)
             || change.values.len() > 100
             || (!field.multiple && change.values.len() != 1)

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-subtask-create"
+description = "Enables the subtask_create command without any pre-configured scope."
+commands.allow = ["subtask_create"]
+
+[[permission]]
+identifier = "deny-subtask-create"
+description = "Denies the subtask_create command without any pre-configured scope."
+commands.deny = ["subtask_create"]

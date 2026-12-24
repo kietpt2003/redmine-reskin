@@ -8,6 +8,7 @@ use zeroize::Zeroizing;
 mod calendar;
 mod projects;
 mod reports;
+mod subtasks;
 
 const MAX_BODY: usize = 2 * 1024 * 1024;
 // A page of 100 issues carries every full description.
