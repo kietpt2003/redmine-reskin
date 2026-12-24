@@ -6,9 +6,14 @@
   text-align: left;
   font-family: inherit;
 }
-.sidebar button.nav-item.selected {
-  background: #37b6df24;
-  color: #8cdef5;
+.sidebar button.nav-item:not(:disabled):hover {
+  background: #ffffff1f;
+}
+.sidebar button.nav-item.selected,
+.sidebar button.nav-item.selected:hover {
+  background: #64d6f0;
+  color: var(--sidebar);
+  font-weight: 700;
 }
 .calendar-page {
   padding: 32px;

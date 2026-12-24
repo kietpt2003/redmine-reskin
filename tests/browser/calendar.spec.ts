@@ -350,6 +350,25 @@ test('all seven days fit at the default desktop window size', async ({ page }) =
   expect(await region.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
+test('the sidebar water moves and stays still when reduced motion is requested', async ({
+  page,
+}) => {
+  await setup(page);
+  const position = () =>
+    page
+      .locator('.sidebar .water-waves svg')
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().x);
+  const before = await position();
+  await expect.poll(position).not.toBe(before);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect
+    .poll(() =>
+      page.locator('.sidebar .water').evaluate((el) => el.getAnimations({ subtree: true }).length),
+    )
+    .toBe(0);
+});
+
 test('every native command is declared in the Tauri manifest and permissions', () => {
   const read = (path: string) =>
     readFileSync(new URL(`../../apps/desktop/src-tauri/${path}`, import.meta.url), 'utf8');

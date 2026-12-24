@@ -130,6 +130,7 @@ export function App() {
     return (
       <div className="workspace">
         <aside className="sidebar">
+          <WaterBackdrop />
           <a href="/" className="brand">
             <Mark />
             <BrandText />

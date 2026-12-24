@@ -3,7 +3,11 @@
   --brand-strong: #087da5;
   --ink: #17364b;
   --surface: #f5f9fc;
-  --border: #d7e5ee;
+  --tint: #eaf4fb;
+  --pale: #dcebf4;
+  --sky: #b4dcf0;
+  --charge: #a3e6b3;
+  --border: #d3e1ea;
   --sidebar: #102e45;
   font-family:
     Inter,
@@ -161,6 +165,7 @@ small {
   pointer-events: none;
 }
 .intro > :not(.water),
+.sidebar > :not(.water),
 .login-story > :not(.water) {
   position: relative;
   z-index: 1;
@@ -351,7 +356,7 @@ small {
   align-items: center;
   gap: 12px;
   padding: 14px;
-  background: #eaf5fb;
+  background: var(--tint);
   border: 1px solid #d6eaf4;
   border-radius: 7px;
   margin-top: 29px;
@@ -410,7 +415,7 @@ input::placeholder {
   color: #91a7b6;
 }
 input:disabled {
-  background: #edf4f8;
+  background: var(--tint);
 }
 input#username {
   margin-bottom: 19px;
@@ -528,8 +533,8 @@ input#username {
 .sidebar {
   width: 236px;
   flex-shrink: 0;
-  background: var(--sidebar);
-  color: #d8ecf7;
+  background: radial-gradient(ellipse at 0% 100%, #146385 0%, transparent 75%), var(--sidebar);
+  color: #f0faff;
   padding: 33px 23px 22px;
   display: flex;
   flex-direction: column;
@@ -538,7 +543,23 @@ input#username {
   height: 100dvh;
   overflow-y: auto;
 }
+.sidebar .water-rings {
+  right: -150px;
+  bottom: 30%;
+  width: 280px;
+  height: 140px;
+}
+/* A white plate as tall as the page header, so their bottom lines meet. */
 .sidebar .brand {
+  flex-shrink: 0;
+  align-self: stretch;
+  width: auto;
+  height: 82px;
+  margin: -33px -23px 0;
+  padding: 0 23px;
+  background: white;
+  border-bottom: 1px solid var(--border);
+  color: var(--ink);
   font-size: 17px;
   letter-spacing: -0.4px;
 }
@@ -548,8 +569,8 @@ input#username {
 .nav-caption {
   font-size: 8px;
   letter-spacing: 1.5px;
-  color: #8aafc5;
-  margin-top: 55px;
+  color: #c3dcea;
+  margin-top: 46px;
   margin-bottom: 15px;
 }
 .nav-item {
@@ -557,24 +578,21 @@ input#username {
   align-items: center;
   gap: 13px;
   padding: 12px 13px;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
   margin-bottom: 7px;
-  border-radius: 5px;
+  border-radius: 6px;
 }
 .nav-item > span {
   font-size: 18px;
 }
-.nav-item.selected {
-  background: #37b6df24;
-  color: #8cdef5;
-}
 .nav-item.unavailable {
-  color: #8aafc5;
+  color: #c3dcea;
 }
 .nav-item small {
   margin-left: auto;
   font-size: 8px;
-  border: 1px solid #ffffff14;
+  border: 1px solid #c3dcea80;
   border-radius: 3px;
   padding: 2px 5px;
 }
@@ -582,19 +600,19 @@ input#username {
   margin-top: auto;
   padding: 25px 7px 0;
   font-size: 11px;
-  color: #a9cbdc;
+  color: #dcedf6;
 }
 .connection-dot {
   display: inline-block;
   width: 6px;
   height: 6px;
-  background: #8bbf73;
+  background: #8bd08f;
   border-radius: 100%;
   margin-right: 7px;
 }
 .sidebar-link {
   display: block;
-  color: #8cb4ca;
+  color: #c3dcea;
   font-size: 10px;
   margin: 9px 0 0 13px;
 }
@@ -606,7 +624,8 @@ input#username {
 }
 .workspace-header {
   height: 82px;
-  border-bottom: 1px solid #dfeaf1;
+  background: white;
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -634,7 +653,7 @@ input#username {
   height: 33px;
   display: grid;
   place-items: center;
-  background: #e1f2fb;
+  background: var(--pale);
   border-radius: 50%;
   font-size: 13px;
   color: #317d9f;
@@ -680,7 +699,7 @@ input#username {
   width: 41px;
   display: grid;
   place-items: center;
-  background: #e6f5fc;
+  background: var(--tint);
   border-radius: 50%;
   color: #178db5;
 }
@@ -710,12 +729,12 @@ input#username {
   align-items: center;
 }
 .secondary {
-  background: #e8f5fc;
+  background: var(--tint);
   border-color: #cde7f4;
   color: #1e759b;
 }
 .secondary:hover:not(:disabled) {
-  background: #d9edf8;
+  background: var(--pale);
 }
 .text-button {
   border: 0;
@@ -809,7 +828,18 @@ input#username {
     padding: 26px 17px;
   }
   .sidebar .brand {
+    margin: -26px -17px 0;
+    padding: 0 17px;
     font-size: 14px;
+  }
+  .sidebar .brand-sub {
+    letter-spacing: 1.2px;
+    white-space: nowrap;
+  }
+  .nav-item {
+    gap: 9px;
+    padding-inline: 10px;
+    white-space: nowrap;
   }
   .workspace-header {
     padding: 0 26px;
@@ -877,6 +907,12 @@ input#username {
     width: 70px;
     padding: 24px 14px;
     align-items: center;
+  }
+  .sidebar .brand {
+    height: 70px;
+    margin: -24px -14px 0;
+    padding: 0;
+    justify-content: center;
   }
   .sidebar .brand > span:last-child,
   .nav-caption,
