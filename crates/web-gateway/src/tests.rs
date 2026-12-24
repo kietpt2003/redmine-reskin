@@ -370,6 +370,8 @@ async fn calendar_routes_require_session_and_mutations_require_exact_origin() {
     let app = api_router(state());
     for path in [
         "/api/calendar?month=2026-12",
+        "/api/reports/time/options",
+        "/api/reports/time/options/user_id",
         "/api/issues/11",
         "/api/issues/11/editor",
         "/api/issues/11/time-log",
@@ -385,6 +387,7 @@ async fn calendar_routes_require_session_and_mutations_require_exact_origin() {
         assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     }
     for (method, path) in [
+        (Method::POST, "/api/reports/time"),
         (Method::POST, "/api/issues/11/complete"),
         (Method::POST, "/api/issues/11/time-log"),
         (Method::POST, "/api/issues/11/subtasks"),

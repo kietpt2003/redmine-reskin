@@ -1,0 +1,138 @@
+.report-form {
+  margin-top: 22px;
+  padding: 18px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.report-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.report-filters {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+.report-filters li {
+  display: grid;
+  grid-template-columns: minmax(90px, 150px) 160px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  background: #f5fafd;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.report-filters strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.report-values {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.report-values > * {
+  flex: 1;
+  min-width: 0;
+}
+.report-page .report-values input {
+  height: 42px;
+  margin: 0;
+  font-size: 13px;
+}
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.report-actions select {
+  width: 220px;
+  margin-right: auto;
+}
+.report-page .button .icon {
+  width: 16px;
+  height: 16px;
+}
+.report-result {
+  margin-top: 18px;
+  overflow-x: auto;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.report-result:empty {
+  display: none;
+}
+.report-empty {
+  padding: 60px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: #617e91;
+}
+.report-result table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.report-result th,
+.report-result td {
+  padding: 12px 16px;
+  text-align: right;
+  border-bottom: 1px solid #e3eef5;
+  font-variant-numeric: tabular-nums;
+}
+.report-result tr > :first-child {
+  position: sticky;
+  left: 0;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  background: white;
+}
+.report-result thead tr > :is(th, :first-child),
+.report-result tfoot tr > :is(td, :first-child) {
+  background: #f0f7fb;
+  font-weight: 600;
+}
+.report-result td:last-child,
+.report-result tfoot td {
+  color: #087da5;
+  font-weight: 600;
+}
+.report-result tfoot tr > * {
+  border-bottom: 0;
+}
+@media (max-width: 700px) {
+  .report-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .report-filters li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .report-filters li > select,
+  .report-values {
+    grid-column: 1 / -1;
+  }
+  .report-filters li > button {
+    grid-area: 1 / 2;
+  }
+  .report-values:empty {
+    display: none;
+  }
+  .report-actions select {
+    width: 100%;
+  }
+  .report-result tr > :first-child {
+    max-width: 180px;
+  }
+}

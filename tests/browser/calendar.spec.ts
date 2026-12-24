@@ -355,7 +355,7 @@ test('every native command is declared in the Tauri manifest and permissions', (
     readFileSync(new URL(`../../apps/desktop/src-tauri/${path}`, import.meta.url), 'utf8');
   const commands = [...read('src/lib.rs').matchAll(/#\[tauri::command\]\s+(?:async )?fn (\w+)/g)];
   expect(commands.length).toBeGreaterThan(0);
-  const granted = ['auth', 'calendar', 'projects']
+  const granted = ['auth', 'calendar', 'projects', 'reports']
     .map((name) => read(`permissions/${name}.toml`))
     .join('');
   for (const [, command] of commands) {

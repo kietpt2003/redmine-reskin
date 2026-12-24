@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Redmine } from '../../apps/worker/src/redmine.ts';
 import { RedmineApi, monthRange, validDate } from '../../apps/worker/src/api.ts';
 import { RedmineSessionObject } from '../../apps/worker/src/session.ts';
+import { reportFilterOptions, reportOptions, timeReport } from '../../apps/worker/src/reports.ts';
 import { redmineFixture } from './fixture.mjs';
 
 async function fixture(t) {
@@ -252,6 +253,57 @@ test('project explorer filters ancestors/descendants, inactive status, dates and
     }),
     { projects: [], tasks: [] },
   );
+});
+
+test('spent time report reads Redmine options, sends valid filters and keeps hours aligned', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  const options = await reportOptions(f.client);
+  assert.deepEqual(
+    options.filters.map((filter) => [filter.key, filter.remote]),
+    [
+      ['spent_on', false],
+      ['user_id', true],
+      ['activity_id', false],
+    ],
+  );
+  assert.deepEqual(options.filters[2].options[0], { label: 'Dev }; "x"', value: '9' });
+  assert.deepEqual(options.criteria, [{ value: 'project', label: 'Project' }]);
+  assert.equal((await reportFilterOptions(f.client, 'user_id'))[1].value, '42');
+  await assert.rejects(reportFilterOptions(f.client, '../x'), (e) => e.code === 'INVALID_INPUT');
+
+  const date = { key: 'spent_on', operator: '><', values: ['2026-12-01', '2026-12-31'] };
+  const user = { key: 'user_id', operator: '=', values: ['me'] };
+  const query = (...filters) => ({ columns: 'month', criterion: 'project', filters });
+  const sent = () => f.calls.filter((c) => c.query.has('set_filter'));
+  for (const bad of [
+    { ...query(), columns: 'hour' },
+    query({ ...date, values: ['2026-12-31', '2026-12-01'] }),
+    query({ ...date, values: ['2026-12-01'] }),
+    query({ ...user, values: [' '] }),
+    query({ ...user, operator: 'drop' }),
+    query(user, user),
+  ])
+    await assert.rejects(timeReport(f.client, bad), (e) => e.code === 'INVALID_INPUT');
+  assert.equal(sent().length, 0);
+
+  const report = await timeReport(f.client, query(date, user));
+  assert.deepEqual(report.rows, [{ name: 'Hub & Agent', hours: ['', '2:30', '2:30'] }]);
+  assert.deepEqual(report.totals, ['', '2:30', '2:30']);
+  const params = sent()[0].query;
+  assert.deepEqual(params.getAll('f[]'), ['spent_on', 'user_id', '']);
+  assert.deepEqual(params.getAll('v[spent_on][]'), date.values);
+  assert.equal(params.get('op[user_id]'), '=');
+
+  f.mode.reportPage = '<select id="columns"></select>';
+  assert.deepEqual((await timeReport(f.client, query())).rows, []);
+  f.mode.reportPage = '<div id="errorExplanation"><li>User cannot be blank</li></div>';
+  await assert.rejects(
+    timeReport(f.client, query()),
+    (e) => e.code === 'VALIDATION_FAILED' && e.message === 'User cannot be blank',
+  );
+  f.mode.reportPage = '<h1>Home</h1>';
+  await assert.rejects(timeReport(f.client, query()), (e) => e.code === 'UNEXPECTED_RESPONSE');
 });
 
 test('Durable Object restores isolated sessions without persisting password and purges logout/expiry', async (t) => {

@@ -10,6 +10,7 @@ use redmine_client::RedmineSession;
 use redmine_core::{ApiError, AuthStatus, ErrorCode, LoginInput, REDMINE_URL, validate_login};
 use redmine_core::{CalendarMonth, CompletionResult, Issue, IssueEditor, IssueSave, IssueUpdate};
 use redmine_core::{ExplorerData, ExplorerQuery, business_error};
+use redmine_core::{FieldOption, ReportOptions, ReportQuery, TimeReport};
 use redmine_core::{SubtaskForm, SubtaskInput, SubtaskSave};
 use redmine_core::{TimeLogForm, TimeLogInput, TimeLogSave};
 use std::{
@@ -200,6 +201,12 @@ pub fn api_router(state: AppState) -> Router {
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
         .route("/api/calendar", get(calendar))
+        .route("/api/reports/time", post(time_report))
+        .route("/api/reports/time/options", get(report_options))
+        .route(
+            "/api/reports/time/options/{key}",
+            get(report_filter_options),
+        )
         .route("/api/issues/{id}", get(issue).patch(update_issue))
         .route("/api/issues/{id}/editor", get(issue_editor))
         .route("/api/issues/{id}/complete", post(complete_issue))
@@ -361,6 +368,42 @@ async fn session_result<T>(
         state.remove(headers).await;
     }
     Ok(Json(result?))
+}
+
+async fn report_options(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<ReportOptions>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    session_result(&state, &headers, client.report_options().await).await
+}
+
+async fn report_filter_options(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(key): Path<String>,
+) -> Result<Json<Vec<FieldOption>>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    session_result(&state, &headers, client.report_filter_options(&key).await).await
+}
+
+async fn time_report(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    input: Result<Json<ReportQuery>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<TimeReport>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    let Json(query) = input.map_err(|_| ApiError::new(ErrorCode::InvalidInput))?;
+    session_result(&state, &headers, client.time_report(&query).await).await
 }
 
 async fn issue(

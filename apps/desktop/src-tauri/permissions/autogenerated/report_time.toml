@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-report-time"
+description = "Enables the report_time command without any pre-configured scope."
+commands.allow = ["report_time"]
+
+[[permission]]
+identifier = "deny-report-time"
+description = "Denies the report_time command without any pre-configured scope."
+commands.deny = ["report_time"]

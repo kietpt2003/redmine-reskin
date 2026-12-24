@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-reports"
+description = "Allow the local main window to read spent time reports."
+commands.allow = ["report_options", "report_filter_options", "report_time"]

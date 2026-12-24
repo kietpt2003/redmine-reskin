@@ -7,6 +7,7 @@ use zeroize::Zeroizing;
 
 mod calendar;
 mod projects;
+mod reports;
 mod subtasks;
 
 const MAX_BODY: usize = 2 * 1024 * 1024;

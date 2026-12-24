@@ -2,6 +2,7 @@ use redmine_client::RedmineSession;
 use redmine_core::{ApiError, AuthStatus, ErrorCode, LoginInput, REDMINE_URL};
 use redmine_core::{CalendarMonth, CompletionResult, Issue, IssueEditor, IssueSave, IssueUpdate};
 use redmine_core::{ExplorerData, ExplorerQuery};
+use redmine_core::{FieldOption, ReportOptions, ReportQuery, TimeReport};
 use redmine_core::{SubtaskForm, SubtaskInput, SubtaskSave};
 use redmine_core::{TimeLogForm, TimeLogInput, TimeLogSave};
 use std::sync::Arc;
@@ -59,6 +60,57 @@ async fn auth_logout(auth: State<'_, NativeAuth>) -> Result<AuthStatus, ApiError
         profile: None,
         redmine_url: REDMINE_URL.into(),
     })
+}
+
+/// Reports can be slow: the session lock is released so they do not block other commands.
+async fn report_session(auth: &NativeAuth) -> Result<Arc<RedmineSession>, ApiError> {
+    auth.0
+        .lock()
+        .await
+        .clone()
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))
+}
+
+async fn report_result<T>(
+    auth: &NativeAuth,
+    client: &Arc<RedmineSession>,
+    result: Result<T, ApiError>,
+) -> Result<T, ApiError> {
+    if result
+        .as_ref()
+        .is_err_and(|e| e.code == ErrorCode::SessionExpired)
+    {
+        let mut current = auth.0.lock().await;
+        // Keep a session created by a newer login.
+        if current.as_ref().is_some_and(|now| Arc::ptr_eq(now, client)) {
+            *current = None;
+        }
+    }
+    result
+}
+
+#[tauri::command]
+async fn report_options(auth: State<'_, NativeAuth>) -> Result<ReportOptions, ApiError> {
+    let client = report_session(&auth).await?;
+    report_result(&auth, &client, client.report_options().await).await
+}
+
+#[tauri::command]
+async fn report_filter_options(
+    key: String,
+    auth: State<'_, NativeAuth>,
+) -> Result<Vec<FieldOption>, ApiError> {
+    let client = report_session(&auth).await?;
+    report_result(&auth, &client, client.report_filter_options(&key).await).await
+}
+
+#[tauri::command]
+async fn report_time(
+    query: ReportQuery,
+    auth: State<'_, NativeAuth>,
+) -> Result<TimeReport, ApiError> {
+    let client = report_session(&auth).await?;
+    report_result(&auth, &client, client.time_report(&query).await).await
 }
 
 #[tauri::command]
@@ -243,6 +295,9 @@ pub fn run() {
             auth_status,
             auth_logout,
             open_redmine,
+            report_options,
+            report_filter_options,
+            report_time,
             calendar_month,
             calendar_issue,
             calendar_issue_editor,

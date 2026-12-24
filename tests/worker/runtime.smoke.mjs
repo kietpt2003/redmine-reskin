@@ -170,6 +170,18 @@ try {
     }),
   );
   assert.equal(logged.entry.hours, 2);
+  assert.equal((await body(await call('/api/reports/time/options', cookie))).columns.length, 2);
+  assert.equal(
+    (await body(await call('/api/reports/time/options/user_id', cookie)))[0].value,
+    'me',
+  );
+  const report = await body(
+    await call('/api/reports/time', cookie, {
+      method: 'POST',
+      body: JSON.stringify({ columns: 'month', criterion: 'project', filters: [] }),
+    }),
+  );
+  assert.equal(report.totals.at(-1), '2:30');
   const subtaskForm = await body(await call('/api/issues/11/subtasks?trackerId=5', cookie));
   assert.equal(subtaskForm.parentAllowed, true);
   const subtask = await body(

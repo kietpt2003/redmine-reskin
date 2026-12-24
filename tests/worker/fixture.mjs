@@ -13,6 +13,7 @@ export async function redmineFixture() {
     reloadFailure: false,
     keyVersion: 1,
     logStatus: 201,
+    reportPage: '',
     emptyLog: false,
     brokenCreate: false,
   };
@@ -132,6 +133,25 @@ export async function redmineFixture() {
         200,
         '<form><select name="time_entry[activity_id]"><option value="">Please select</option><option value="5" selected>Development</option><option value="6">Review</option></select></form>',
       );
+    if (url.pathname === '/queries/filter')
+      return send(200, [
+        ['<< me >>', 'me'],
+        ['Demo', 42, 'active'],
+      ]);
+    if (url.pathname === '/time_entries/report') {
+      if (!url.searchParams.has('set_filter'))
+        return send(
+          200,
+          `<select id="columns"><option value="year">Year</option><option value="month" selected>Month</option></select><select id="criterias"><option value=""></option><option value="project">Project</option></select><script>var operatorByType = {"list":["=","!"]};
+var availableFilters = {"spent_on":{"type":"date_past","name":"Date"},"user_id":{"type":"list","name":"User","remote":true},"activity_id":{"type":"list","name":"Activity","values":[["Dev }; \\"x\\"","9"],["Design","8"]]},"bad key":{"type":"list","name":"Bad"}};
+var labelDayPlural = "days";</script>`,
+        );
+      if (mode.reportPage) return send(200, mode.reportPage);
+      return send(
+        200,
+        '<select id="columns"></select><table id="time-report"><thead><tr><th>Project</th><th>2026-11</th><th>2026-12</th><th>Total time</th></tr></thead><tbody><tr class="last-level"><td class="name">Hub &amp; Agent</td><td class="hours"></td><td class="hours"><span>2</span><span>:30</span></td><td class="hours">2:30</td></tr><tr class="total"><td>Total time</td><td class="hours"></td><td class="hours">2:30</td><td class="hours">2:30</td></tr></tbody></table>',
+      );
+    }
     if (url.pathname === '/time_entries.json' && req.method === 'POST') {
       if (mode.logStatus !== 201) return send(mode.logStatus, { errors: ['Invalid activity'] });
       const input = JSON.parse(body).time_entry;

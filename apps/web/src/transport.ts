@@ -3,6 +3,10 @@ import type {
   AuthStatus,
   LoginInput,
   CalendarMonth,
+  FieldOption,
+  ReportOptions,
+  ReportQuery,
+  TimeReport,
   Issue,
   IssueEditor,
   IssueUpdate,
@@ -120,6 +124,25 @@ async function calendarRequest<T>(
   if (!response.ok) throw asApiError(body);
   return body as T;
 }
+
+export type ReportTransport = {
+  options(): Promise<ReportOptions>;
+  filterOptions(key: string): Promise<FieldOption[]>;
+  generate(query: ReportQuery): Promise<TimeReport>;
+};
+
+export const reports: ReportTransport = isDesktop
+  ? {
+      options: () => native('report_options'),
+      filterOptions: (key) => native('report_filter_options', { key }),
+      generate: (query) => native('report_time', { query }),
+    }
+  : {
+      options: () => calendarRequest('reports/time/options'),
+      filterOptions: (key) => calendarRequest(`reports/time/options/${encodeURIComponent(key)}`),
+      // Only reads; POST carries the nested filters.
+      generate: (query) => calendarRequest('reports/time', 'POST', query),
+    };
 
 export const calendar: CalendarTransport = isDesktop
   ? {
