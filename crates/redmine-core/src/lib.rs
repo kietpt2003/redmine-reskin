@@ -6,9 +6,11 @@ mod projects;
 pub use projects::*;
 mod subtasks;
 mod tasks;
+mod team;
 use serde::{Deserialize, Serialize};
 pub use subtasks::*;
 pub use tasks::*;
+pub use team::*;
 use ts_rs::TS;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 

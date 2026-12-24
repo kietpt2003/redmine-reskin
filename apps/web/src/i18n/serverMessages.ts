@@ -134,6 +134,8 @@ export const serverMessages: Record<string, string> = {
     'The start date must be on or before the end date.',
 
   // Tasks
+  'Bộ lọc không hợp lệ.': 'The filters are not valid.',
+  'Bộ lọc lịch không hợp lệ.': 'The calendar filters are not valid.',
   'Bộ lọc công việc không hợp lệ.': 'The task filters are not valid.',
 
   // Projects

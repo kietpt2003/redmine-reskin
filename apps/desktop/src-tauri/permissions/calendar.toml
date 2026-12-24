@@ -1,8 +1,11 @@
 [[permission]]
 identifier = "allow-calendar"
-description = "Allow the local main window to read and add own time logs, and read or update issues."
+description = "Allow the local main window to read visible time logs, add own ones, and read or update issues."
 commands.allow = [
   "calendar_month",
+  "team_options",
+  "team_entries",
+  "team_issues",
   "calendar_issue",
   "calendar_issue_editor",
   "calendar_update_issue",

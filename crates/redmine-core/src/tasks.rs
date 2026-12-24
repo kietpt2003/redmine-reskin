@@ -105,21 +105,34 @@ pub fn validate_tasks(query: &TaskQuery) -> Result<(), ApiError> {
             "created_on:asc",
         ]
         .contains(&query.sort.as_str())
-        || query.filters.len() > 60
         || !(query.offsets.is_empty() || query.offsets.len() == query.related.len().max(1))
         || query
             .offsets
             .iter()
             .flatten()
             .any(|offset| *offset > 100_000)
-        || !query
+        || query
             .filters
             .iter()
-            .all(|filter| crate::valid_report_key(&filter.key) && seen.insert(&filter.key))
+            .any(|filter| seen.contains(&filter.key))
     {
         return invalid("Bộ lọc công việc không hợp lệ.");
     }
-    let complete = query.filters.iter().all(|filter| {
+    valid_conditions(&query.filters)
+}
+
+/// Filters as Redmine takes them: each once, with the values its operator needs.
+pub fn valid_conditions(filters: &[ReportCondition]) -> Result<(), ApiError> {
+    let invalid = |message| Err(business_error(ErrorCode::InvalidInput, message));
+    let mut seen = HashSet::new();
+    if filters.len() > 60
+        || !filters
+            .iter()
+            .all(|filter| crate::valid_report_key(&filter.key) && seen.insert(&filter.key))
+    {
+        return invalid("Bộ lọc không hợp lệ.");
+    }
+    let complete = filters.iter().all(|filter| {
         operator_values(&filter.operator)
             .is_some_and(|(min, max)| (min..=max).contains(&filter.values.len()))
             && filter

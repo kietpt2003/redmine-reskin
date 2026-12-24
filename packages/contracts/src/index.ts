@@ -51,3 +51,10 @@ related: Array<string>, filters: Array<ReportCondition>, sort: string,
 offsets: Array<number | null>, };
 export type Task = { id: number, subject: string, project: NamedId, tracker: NamedId, status: NamedId, priority: NamedId | null, author: NamedId | null, assigned_to: NamedId | null, done_ratio: number, start_date: string | null, due_date: string | null, created_on: string, updated_on: string, };
 export type TaskPage = { tasks: Array<Task>, total: number | null, next: Array<number | null>, };
+export type TeamQuery = { month: string, filters: Array<ReportCondition>, 
+/**
+ * The previous part's `next`; 0 for the first one.
+ */
+offset: number, };
+export type TeamEntries = { entries: Array<TimeEntry>, total: number, next: number | null, };
+export type IssueLookup = { ids: Array<number>, };

@@ -16,7 +16,12 @@ struct Page {
 impl RedmineSession {
     /// Reads the filters from Redmine's own issue list, so they follow the account's permissions.
     pub async fn task_options(&self) -> Result<TaskOptions, ApiError> {
-        let response = self.get(self.endpoint("issues")).await?;
+        self.filter_page("issues").await
+    }
+
+    /// The filters a Redmine page offers, with its groups and operators.
+    pub(super) async fn filter_page(&self, path: &str) -> Result<TaskOptions, ApiError> {
+        let response = self.get(self.endpoint(path)).await?;
         parse_options(&self.authenticated_body(response).await?)
     }
 
@@ -138,22 +143,16 @@ impl RedmineSession {
             pairs
                 .append_pair("set_filter", "1")
                 .append_pair("sort", &format!("{},id:{direction}", query.sort));
-            let mine = relations.iter().map(|key| ReportCondition {
-                key: key.clone(),
-                operator: "=".into(),
-                values: vec!["me".into()],
-            });
-            for filter in query.filters.iter().cloned().chain(mine) {
-                pairs
-                    .append_pair("f[]", &filter.key)
-                    .append_pair(&format!("op[{}]", filter.key), &filter.operator);
-                for value in &filter.values {
-                    pairs.append_pair(&format!("v[{}][]", filter.key), value.trim());
-                }
-            }
-            // Keeps Redmine from adding its default filters when none is chosen.
+            let mine: Vec<ReportCondition> = relations
+                .iter()
+                .map(|key| ReportCondition {
+                    key: key.clone(),
+                    operator: "=".into(),
+                    values: vec!["me".into()],
+                })
+                .collect();
+            append_filters(&mut pairs, query.filters.iter().chain(&mine));
             pairs
-                .append_pair("f[]", "")
                 .append_pair("limit", &limit.to_string())
                 .append_pair("offset", &offset.to_string());
         }
@@ -163,6 +162,23 @@ impl RedmineSession {
         }
         Ok(page)
     }
+}
+
+/// The filters as Redmine's own forms send them.
+pub(super) fn append_filters<'a>(
+    pairs: &mut url::form_urlencoded::Serializer<'_, url::UrlQuery<'_>>,
+    filters: impl IntoIterator<Item = &'a ReportCondition>,
+) {
+    for filter in filters {
+        pairs
+            .append_pair("f[]", &filter.key)
+            .append_pair(&format!("op[{}]", filter.key), &filter.operator);
+        for value in &filter.values {
+            pairs.append_pair(&format!("v[{}][]", filter.key), value.trim());
+        }
+    }
+    // Keeps Redmine from adding its default filters when none is chosen.
+    pairs.append_pair("f[]", "");
 }
 
 fn parse_options(html: &str) -> Result<TaskOptions, ApiError> {

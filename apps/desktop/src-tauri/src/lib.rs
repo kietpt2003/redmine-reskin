@@ -3,6 +3,7 @@ use redmine_core::{ApiError, AuthStatus, ErrorCode, LoginInput, REDMINE_URL};
 use redmine_core::{CalendarMonth, CompletionResult, Issue, IssueEditor, IssueSave, IssueUpdate};
 use redmine_core::{ExplorerData, ExplorerQuery};
 use redmine_core::{FieldOption, ReportOptions, ReportQuery, TimeReport};
+use redmine_core::{IssueLookup, TeamEntries, TeamQuery};
 use redmine_core::{SubtaskForm, SubtaskInput, SubtaskSave};
 use redmine_core::{TaskOptions, TaskPage, TaskQuery};
 use redmine_core::{TimeLogForm, TimeLogInput, TimeLogSave};
@@ -133,6 +134,30 @@ async fn task_filter_options(
 async fn task_list(query: TaskQuery, auth: State<'_, NativeAuth>) -> Result<TaskPage, ApiError> {
     let client = report_session(&auth).await?;
     report_result(&auth, &client, client.tasks(&query).await).await
+}
+
+#[tauri::command]
+async fn team_options(auth: State<'_, NativeAuth>) -> Result<TaskOptions, ApiError> {
+    let client = report_session(&auth).await?;
+    report_result(&auth, &client, client.team_options().await).await
+}
+
+#[tauri::command]
+async fn team_entries(
+    query: TeamQuery,
+    auth: State<'_, NativeAuth>,
+) -> Result<TeamEntries, ApiError> {
+    let client = report_session(&auth).await?;
+    report_result(&auth, &client, client.team_entries(&query).await).await
+}
+
+#[tauri::command]
+async fn team_issues(
+    query: IssueLookup,
+    auth: State<'_, NativeAuth>,
+) -> Result<Vec<Issue>, ApiError> {
+    let client = report_session(&auth).await?;
+    report_result(&auth, &client, client.issues(&query).await).await
 }
 
 #[tauri::command]
@@ -323,6 +348,9 @@ pub fn run() {
             task_options,
             task_filter_options,
             task_list,
+            team_options,
+            team_entries,
+            team_issues,
             calendar_month,
             calendar_issue,
             calendar_issue_editor,

@@ -9,10 +9,10 @@ struct Editable {
 }
 
 #[derive(Deserialize)]
-struct EntriesPage {
-    time_entries: Vec<TimeEntry>,
-    total_count: usize,
-    offset: usize,
+pub(super) struct EntriesPage {
+    pub(super) time_entries: Vec<TimeEntry>,
+    pub(super) total_count: usize,
+    pub(super) offset: usize,
 }
 #[derive(Deserialize)]
 struct EntryEnvelope {

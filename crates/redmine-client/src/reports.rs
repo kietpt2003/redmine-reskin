@@ -1,4 +1,5 @@
 use super::calendar::validation_error;
+use super::tasks::append_filters;
 use super::*;
 use redmine_core::*;
 use scraper::ElementRef;
@@ -24,16 +25,7 @@ impl RedmineSession {
                 .append_pair("set_filter", "1")
                 .append_pair("columns", &query.columns)
                 .append_pair("criteria[]", &query.criterion);
-            for filter in &query.filters {
-                pairs
-                    .append_pair("f[]", &filter.key)
-                    .append_pair(&format!("op[{}]", filter.key), &filter.operator);
-                for value in &filter.values {
-                    pairs.append_pair(&format!("v[{}][]", filter.key), value.trim());
-                }
-            }
-            // Keeps Redmine from adding its default filters when none is chosen.
-            pairs.append_pair("f[]", "");
+            append_filters(&mut pairs, &query.filters);
         }
         let response = self.get(target).await?;
         parse_report(&self.authenticated_body(response).await?)
