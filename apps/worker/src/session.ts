@@ -5,6 +5,7 @@ import type {
 } from '../../../packages/contracts/src/index.ts';
 import { Redmine, REDMINE_URL, type SessionData } from './redmine.ts';
 import { RedmineApi } from './api.ts';
+import { reportFilterOptions, reportOptions, timeReport } from './reports.ts';
 import {
   errorResponse,
   fail,
@@ -106,6 +107,12 @@ export class RedmineSessionObject {
         result = { profile: await client.profile(), redmineUrl: REDMINE_URL };
       else if (url.pathname === '/api/calendar' && request.method === 'GET')
         result = await api.calendar(url.searchParams.get('month') ?? '');
+      else if (url.pathname === '/api/reports/time' && request.method === 'POST')
+        result = await timeReport(client, await requestJson(request));
+      else if (url.pathname === '/api/reports/time/options' && request.method === 'GET')
+        result = await reportOptions(client);
+      else if (url.pathname.startsWith('/api/reports/time/options/') && request.method === 'GET')
+        result = await reportFilterOptions(client, url.pathname.split('/').at(-1)!);
       else if (url.pathname === '/api/projects/explorer' && request.method === 'GET') {
         const bool = (name: string) => {
           const value = url.searchParams.get(name);
