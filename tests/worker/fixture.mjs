@@ -14,10 +14,12 @@ export async function redmineFixture() {
     keyVersion: 1,
     logStatus: 201,
     emptyLog: false,
+    brokenCreate: false,
   };
   const calls = [];
   const writes = [];
   const logs = [];
+  const created = [];
   const issues = new Map(
     [11, 12, 13].map((id) => [
       id,
@@ -170,6 +172,33 @@ export async function redmineFixture() {
         limit: 2,
       });
     }
+    if (url.pathname === '/projects/1/issues/new') {
+      const sub = url.searchParams.get('issue[tracker_id]') === '5';
+      // Only the Sub Task tracker accepts a parent; required marks are in the labels.
+      return send(
+        200,
+        `<form id="issue-form"><input type="hidden" name="authenticity_token" value="csrf&amp;fixture"><select name="issue[tracker_id]"><option value="3" ${sub ? '' : 'selected'}>Task</option><option value="5" ${sub ? 'selected' : ''}>Sub Task</option></select><label for="s">Subject<span class="required"> *</span></label><input id="s" name="issue[subject]" value=""><select name="issue[priority_id]"><option value="1">Low</option><option value="2" selected>Normal</option></select><label for="c">Team<span class="required"> *</span></label><select id="c" name="issue[custom_field_values][12]"><option value=""></option><option value="MB">MB</option></select><input name="issue[admin]" value="yes">${sub ? '<input name="issue[parent_issue_id]" value="11">' : ''}</form>`,
+        { 'Set-Cookie': 'editor=yes; Path=/; HttpOnly' },
+      );
+    }
+    if (url.pathname === '/projects/1/issues' && req.method === 'POST') {
+      const params = new URLSearchParams(body);
+      if (params.get('authenticity_token') !== 'csrf&fixture' || !cookie.includes('editor=yes'))
+        return send(403, 'CSRF/editor cookie missing');
+      created.push(params);
+      if (mode.rejectWrite)
+        return send(200, '<div id="errorExplanation"><li>Due date is invalid</li></div>');
+      if (mode.brokenCreate) return send(502, 'Bad gateway');
+      const id = 100 + created.length;
+      issues.set(id, {
+        ...issues.get(11),
+        id,
+        subject: params.get('issue[subject]'),
+        parent: { id: Number(params.get('issue[parent_issue_id]')) },
+        spent_hours: 0,
+      });
+      return send(302, '', { Location: `/issues/${id}` });
+    }
     if (url.pathname === '/projects.json') {
       const statuses = {
         1: [
@@ -201,6 +230,7 @@ export async function redmineFixture() {
     calls,
     writes,
     logs,
+    created,
     issues,
     key,
     async close() {
