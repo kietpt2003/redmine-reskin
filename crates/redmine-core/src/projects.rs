@@ -45,6 +45,40 @@ pub struct ExplorerData {
     pub tasks: Vec<ExplorerTask>,
 }
 
+/// Issues read each time the light project view asks for more.
+pub const PROJECT_TASK_PAGE: usize = 25;
+
+/// One page of a single project's issues, without its subprojects.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectTaskQuery {
+    pub project_id: u32,
+    pub only_mine: bool,
+    pub only_open: bool,
+    // YYYY-MM-DD; null reads issues of any age.
+    pub created_since: Option<String>,
+    // Part of the subject; empty for every issue.
+    pub search: String,
+    pub offset: usize,
+}
+
+pub fn validate_project_tasks(query: &ProjectTaskQuery) -> Result<(), ApiError> {
+    if query.project_id == 0 || query.offset > 100_000 || query.search.chars().count() > 255 {
+        return Err(ApiError::new(ErrorCode::InvalidInput));
+    }
+    if query
+        .created_since
+        .as_deref()
+        .is_some_and(|date| !valid_date(date))
+    {
+        return Err(business_error(
+            ErrorCode::InvalidInput,
+            "Ngày lọc không hợp lệ.",
+        ));
+    }
+    Ok(())
+}
+
 pub fn validate_explorer(query: &ExplorerQuery) -> Result<(), ApiError> {
     if query
         .created_since

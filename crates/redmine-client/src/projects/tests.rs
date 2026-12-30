@@ -94,7 +94,8 @@ async fn mock(projects: Vec<Value>) -> Mock {
                                 json!({"id": 100 + p["id"].as_u64().unwrap(), "subject": "Task",
                                 "project": {"id": p["id"], "name": p["name"]},
                                 "tracker": {"id": 1, "name": "Task"},
-                                "status": {"id": 1, "name": "New"}, "spent_hours": 1.5})
+                                "status": {"id": 1, "name": "New"}, "spent_hours": 1.5, "done_ratio": 10,
+                                "created_on": "2026-12-01T00:00:00Z", "updated_on": "2026-12-02T00:00:00Z"})
                             })
                             .collect();
                         log.lock().unwrap().push(query.clone());
@@ -236,4 +237,46 @@ async fn whole_load_stops_at_its_time_budget() {
             .await
             .is_ok()
     );
+}
+
+#[tokio::test]
+async fn light_view_lists_active_projects_without_reading_issues() {
+    let mock = mock(hierarchy()).await;
+    let projects = mock.session.project_list().await.unwrap();
+    assert_eq!(ids(&projects, |p| p.id), [1, 3, 4]);
+    assert!(mock.issues.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn light_view_reads_one_small_page_of_one_project() {
+    let mock = mock(hierarchy()).await;
+    let mut query = ProjectTaskQuery {
+        project_id: 3,
+        only_mine: true,
+        only_open: true,
+        created_since: Some("2026-10-23".into()),
+        search: " login ".into(),
+        offset: 0,
+    };
+    let page = mock.session.project_tasks(&query).await.unwrap();
+    assert_eq!(ids(&page.tasks, |t| t.id), [103]);
+    assert_eq!((page.total, page.next), (Some(1), vec![None]));
+    {
+        let mut sent = mock.issues.lock().unwrap();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(one(&sent[0], "limit"), "25");
+        assert_eq!(all(&sent[0], "v[project_id][]"), ["3"]);
+        assert_eq!(one(&sent[0], "op[status_id]"), "o");
+        assert_eq!(all(&sent[0], "v[assigned_to_id][]"), ["me"]);
+        assert_eq!(all(&sent[0], "v[created_on][]"), ["2026-10-23"]);
+        assert_eq!(one(&sent[0], "op[subject]"), "~");
+        assert_eq!(all(&sent[0], "v[subject][]"), ["login"]);
+        sent.clear();
+    }
+    query.project_id = 0;
+    assert_eq!(
+        mock.session.project_tasks(&query).await.unwrap_err().code,
+        ErrorCode::InvalidInput
+    );
+    assert!(mock.issues.lock().unwrap().is_empty());
 }

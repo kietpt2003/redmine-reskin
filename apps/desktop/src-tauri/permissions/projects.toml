@@ -3,6 +3,8 @@ identifier = "allow-projects"
 description = "Allow the local main window to read visible projects and tasks, create subtasks, and open them in the browser."
 commands.allow = [
   "explorer_load",
+  "project_list",
+  "project_tasks",
   "open_project",
   "open_new_subtask",
   "subtask_form",

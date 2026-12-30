@@ -380,6 +380,7 @@ async fn calendar_routes_require_session_and_mutations_require_exact_origin() {
         "/api/issues/11/time-log",
         "/api/issues/11/subtasks",
         "/api/projects/explorer?onlyMine=true&projectIds=1,2",
+        "/api/projects",
     ] {
         let response = app
             .clone()
@@ -392,6 +393,7 @@ async fn calendar_routes_require_session_and_mutations_require_exact_origin() {
     for (method, path) in [
         (Method::POST, "/api/reports/time"),
         (Method::POST, "/api/tasks"),
+        (Method::POST, "/api/projects/tasks"),
         (Method::POST, "/api/team"),
         (Method::POST, "/api/team/issues"),
         (Method::POST, "/api/issues/11/complete"),

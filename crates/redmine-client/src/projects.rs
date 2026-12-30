@@ -22,6 +22,57 @@ impl RedmineSession {
         self.explorer_within(query, TIME_BUDGET).await
     }
 
+    /// Only the active projects: one request for every 100 of them, and no issues.
+    pub async fn project_list(&self) -> Result<Vec<ProjectItem>, ApiError> {
+        let params = [("status".to_owned(), "1".to_owned())];
+        let mut projects: Vec<ProjectItem> =
+            tokio::time::timeout(TIME_BUDGET, self.collect("projects.json", &params))
+                .await
+                .unwrap_or_else(|_| Err(ApiError::new(ErrorCode::UpstreamUnavailable)))?;
+        let mut seen = HashSet::new();
+        projects.retain(|project| seen.insert(project.id));
+        Ok(projects)
+    }
+
+    /// Always a single small issue request, however large the project is.
+    pub async fn project_tasks(&self, query: &ProjectTaskQuery) -> Result<TaskPage, ApiError> {
+        validate_project_tasks(query)?;
+        let filter = |key: &str, operator: &str, value: Option<String>| ReportCondition {
+            key: key.into(),
+            operator: operator.into(),
+            values: value.into_iter().collect(),
+        };
+        let mut filters = vec![
+            filter("project_id", "=", Some(query.project_id.to_string())),
+            filter("status_id", if query.only_open { "o" } else { "*" }, None),
+        ];
+        if query.only_mine {
+            filters.push(filter("assigned_to_id", "=", Some("me".into())));
+        }
+        if let Some(date) = &query.created_since {
+            filters.push(filter("created_on", ">=", Some(date.clone())));
+        }
+        let search = query.search.trim();
+        if !search.is_empty() {
+            filters.push(filter("subject", "~", Some(search.into())));
+        }
+        let tasks = TaskQuery {
+            related: vec![],
+            filters,
+            sort: "updated_on:desc".into(),
+            offsets: vec![],
+        };
+        let page = self
+            .task_page(&tasks, &[], query.offset, PROJECT_TASK_PAGE)
+            .await?;
+        let read = query.offset + page.issues.len();
+        Ok(TaskPage {
+            next: vec![(read < page.total_count).then_some(read)],
+            total: Some(page.total_count),
+            tasks: page.issues,
+        })
+    }
+
     async fn explorer_within(
         &self,
         query: &ExplorerQuery,

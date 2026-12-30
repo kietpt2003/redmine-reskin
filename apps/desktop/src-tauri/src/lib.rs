@@ -1,7 +1,7 @@
 use redmine_client::RedmineSession;
 use redmine_core::{ApiError, AuthStatus, ErrorCode, LoginInput, REDMINE_URL};
 use redmine_core::{CalendarMonth, CompletionResult, Issue, IssueEditor, IssueSave, IssueUpdate};
-use redmine_core::{ExplorerData, ExplorerQuery};
+use redmine_core::{ExplorerData, ExplorerQuery, ProjectItem, ProjectTaskQuery};
 use redmine_core::{FieldOption, ReportOptions, ReportQuery, TimeReport};
 use redmine_core::{IssueLookup, TeamEntries, TeamQuery};
 use redmine_core::{SubtaskForm, SubtaskInput, SubtaskSave};
@@ -134,6 +134,21 @@ async fn task_filter_options(
 async fn task_list(query: TaskQuery, auth: State<'_, NativeAuth>) -> Result<TaskPage, ApiError> {
     let client = report_session(&auth).await?;
     report_result(&auth, &client, client.tasks(&query).await).await
+}
+
+#[tauri::command]
+async fn project_list(auth: State<'_, NativeAuth>) -> Result<Vec<ProjectItem>, ApiError> {
+    let client = report_session(&auth).await?;
+    report_result(&auth, &client, client.project_list().await).await
+}
+
+#[tauri::command]
+async fn project_tasks(
+    query: ProjectTaskQuery,
+    auth: State<'_, NativeAuth>,
+) -> Result<TaskPage, ApiError> {
+    let client = report_session(&auth).await?;
+    report_result(&auth, &client, client.project_tasks(&query).await).await
 }
 
 #[tauri::command]
@@ -360,6 +375,8 @@ pub fn run() {
             calendar_log_time,
             open_issue,
             explorer_load,
+            project_list,
+            project_tasks,
             open_project,
             open_new_subtask,
             subtask_form,

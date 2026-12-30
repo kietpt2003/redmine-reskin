@@ -23,6 +23,8 @@ fn main() {
             "calendar_log_time",
             "open_issue",
             "explorer_load",
+            "project_list",
+            "project_tasks",
             "open_project",
             "open_new_subtask",
             "subtask_form",

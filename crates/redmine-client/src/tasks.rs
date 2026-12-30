@@ -7,9 +7,9 @@ use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Deserialize)]
-struct Page {
-    issues: Vec<Task>,
-    total_count: usize,
+pub(super) struct Page {
+    pub(super) issues: Vec<Task>,
+    pub(super) total_count: usize,
     offset: usize,
 }
 
@@ -129,7 +129,7 @@ impl RedmineSession {
         Ok((sum + all).saturating_sub(shared))
     }
 
-    async fn task_page(
+    pub(super) async fn task_page(
         &self,
         query: &TaskQuery,
         relations: &[String],

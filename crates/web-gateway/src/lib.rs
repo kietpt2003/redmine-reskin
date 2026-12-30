@@ -9,7 +9,7 @@ use axum::{
 use redmine_client::RedmineSession;
 use redmine_core::{ApiError, AuthStatus, ErrorCode, LoginInput, REDMINE_URL, validate_login};
 use redmine_core::{CalendarMonth, CompletionResult, Issue, IssueEditor, IssueSave, IssueUpdate};
-use redmine_core::{ExplorerData, ExplorerQuery, business_error};
+use redmine_core::{ExplorerData, ExplorerQuery, ProjectItem, ProjectTaskQuery, business_error};
 use redmine_core::{FieldOption, ReportOptions, ReportQuery, TimeReport};
 use redmine_core::{IssueLookup, TeamEntries, TeamQuery};
 use redmine_core::{SubtaskForm, SubtaskInput, SubtaskSave};
@@ -227,6 +227,8 @@ pub fn api_router(state: AppState) -> Router {
             get(subtask_form).post(create_subtask),
         )
         .route("/api/projects/explorer", get(explorer))
+        .route("/api/projects", get(project_list))
+        .route("/api/projects/tasks", post(project_tasks))
         .layer(DefaultBodyLimit::max(128 * 1024))
         .layer(middleware::from_fn_with_state(state.clone(), protect_api))
         .with_state(state)
@@ -635,6 +637,30 @@ async fn explorer(
         project_ids,
     };
     session_result(&state, &headers, client.explorer(&query).await).await
+}
+
+async fn project_list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<ProjectItem>>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    session_result(&state, &headers, client.project_list().await).await
+}
+
+async fn project_tasks(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    input: Result<Json<ProjectTaskQuery>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<TaskPage>, HttpError> {
+    let client = state
+        .session(&headers)
+        .await
+        .ok_or_else(|| ApiError::new(ErrorCode::SessionExpired))?;
+    let Json(query) = input.map_err(|_| ApiError::new(ErrorCode::InvalidInput))?;
+    session_result(&state, &headers, client.project_tasks(&query).await).await
 }
 
 fn session_id(headers: &HeaderMap) -> Option<&str> {

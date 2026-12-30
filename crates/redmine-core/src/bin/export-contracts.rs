@@ -37,6 +37,7 @@ fn main() {
         ExplorerTask::decl(),
         ExplorerQuery::decl(),
         ExplorerData::decl(),
+        ProjectTaskQuery::decl(),
         SubtaskForm::decl(),
         SubtaskInput::decl(),
         SubtaskSave::decl(),
