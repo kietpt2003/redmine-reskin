@@ -7,14 +7,18 @@ import type {
   TaskOptions,
   TaskPage,
   TaskQuery,
+  ProjectTaskQuery,
 } from '../../../packages/contracts/src/index.ts';
-import { exactKeys, fail, record } from './errors.ts';
+import { exactKeys, fail, positiveId, record } from './errors.ts';
+import { validDate } from './api.ts';
 import { attr, byId, document, elements } from './html.ts';
 import type { Redmine } from './redmine.ts';
 import { appendFilters, choices, filterChoices, scriptValue, validKey } from './reports.ts';
 
 /** Same limits and rules as crates/redmine-core/src/tasks.rs. */
 const TASK_PAGE = 100;
+/** Same size as PROJECT_TASK_PAGE in crates/redmine-core/src/projects.rs. */
+const PROJECT_TASK_PAGE = 25;
 const RELATIONS = ['assigned_to_id', 'author_id', 'watcher_id'];
 const SORTS = ['updated_on:desc', 'updated_on:asc', 'created_on:desc', 'created_on:asc'];
 /** Fewest and most values each operator takes. */
@@ -138,28 +142,68 @@ export function validateConditions(filters: unknown): asserts filters is ReportC
   if (!complete) fail('INVALID_INPUT', 'Vui lòng điền đủ giá trị cho các bộ lọc.');
 }
 
+async function readPage(
+  client: Redmine,
+  filters: ReportCondition[],
+  sort: string,
+  from: number,
+  limit: number,
+): Promise<Page> {
+  const query = new URLSearchParams({ set_filter: '1', sort: `${sort},id:${sort.split(':')[1]}` });
+  appendFilters(query, filters);
+  query.append('limit', String(limit));
+  query.append('offset', String(from));
+  const page = await client.json<Page>(`issues.json?${query}`);
+  if (
+    !record(page) ||
+    !Array.isArray(page.issues) ||
+    !Number.isSafeInteger(page.total_count) ||
+    page.offset !== from ||
+    (!page.issues.length && from < page.total_count)
+  )
+    fail('UNEXPECTED_RESPONSE');
+  return page;
+}
+
+/** Always a single small issue request, however large the project is. */
+export async function projectTasks(client: Redmine, input: unknown): Promise<TaskPage> {
+  exactKeys(input, ['projectId', 'onlyMine', 'onlyOpen', 'createdSince', 'search', 'offset']);
+  const { projectId, onlyMine, onlyOpen, createdSince, search, offset } =
+    input as unknown as ProjectTaskQuery;
+  if (
+    typeof onlyMine !== 'boolean' ||
+    typeof onlyOpen !== 'boolean' ||
+    typeof search !== 'string' ||
+    [...search].length > 255 ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    offset > 100_000
+  )
+    fail('INVALID_INPUT');
+  if (createdSince !== null && !validDate(createdSince))
+    fail('INVALID_INPUT', 'Ngày lọc không hợp lệ.');
+  const filters: ReportCondition[] = [
+    { key: 'project_id', operator: '=', values: [String(positiveId(projectId))] },
+    { key: 'status_id', operator: onlyOpen ? 'o' : '*', values: [] },
+  ];
+  if (onlyMine) filters.push({ key: 'assigned_to_id', operator: '=', values: ['me'] });
+  if (createdSince) filters.push({ key: 'created_on', operator: '>=', values: [createdSince] });
+  if (search.trim()) filters.push({ key: 'subject', operator: '~', values: [search.trim()] });
+  const page = await readPage(client, filters, 'updated_on:desc', offset, PROJECT_TASK_PAGE);
+  const read = offset + page.issues.length;
+  return {
+    tasks: page.issues.map(task),
+    total: page.total_count,
+    next: [read < page.total_count ? read : null],
+  };
+}
+
 export async function taskList(client: Redmine, input: unknown): Promise<TaskPage> {
   validateTasks(input);
   const { related, sort, offsets } = input;
-  const read = async (relations: string[], from: number, limit: number): Promise<Page> => {
-    const query = new URLSearchParams({
-      set_filter: '1',
-      sort: `${sort},id:${sort.split(':')[1]}`,
-    });
+  const read = (relations: string[], from: number, limit: number): Promise<Page> => {
     const mine = relations.map((key): ReportCondition => ({ key, operator: '=', values: ['me'] }));
-    appendFilters(query, [...input.filters, ...mine]);
-    query.append('limit', String(limit));
-    query.append('offset', String(from));
-    const page = await client.json<Page>(`issues.json?${query}`);
-    if (
-      !record(page) ||
-      !Array.isArray(page.issues) ||
-      !Number.isSafeInteger(page.total_count) ||
-      page.offset !== from ||
-      (!page.issues.length && from < page.total_count)
-    )
-      fail('UNEXPECTED_RESPONSE');
-    return page;
+    return readPage(client, [...input.filters, ...mine], sort, from, limit);
   };
   // Redmine only joins filters with "and", so each relation is its own list, read in the same order
   // and merged. One request at a time: this Redmine slows down under parallel issue scans.

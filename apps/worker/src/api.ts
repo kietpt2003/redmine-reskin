@@ -371,6 +371,23 @@ export class RedmineApi {
       return { id, task: null };
     }
   }
+  private async projects(status: string): Promise<ProjectItem[]> {
+    const raw = await this.collect<ProjectItem>(
+      'projects.json',
+      'projects',
+      new URLSearchParams({ status }),
+    );
+    return raw.map((p) => ({
+      id: p.id,
+      name: p.name,
+      parent: p.parent ? { id: p.parent.id } : null,
+      status: p.status ?? null,
+    }));
+  }
+  /** Only the active projects: one request for every 100 of them, and no issues. */
+  async projectList(): Promise<ProjectItem[]> {
+    return [...new Map((await this.projects('1')).map((p) => [p.id, p])).values()];
+  }
   async explorer(query: ExplorerQuery): Promise<ExplorerData> {
     if (query.createdSince !== null && !validDate(query.createdSince))
       fail('INVALID_INPUT', 'Ngày lọc không hợp lệ.');
@@ -385,19 +402,7 @@ export class RedmineApi {
     let projects: ProjectItem[] = [];
     for (const status of statuses) {
       try {
-        const raw = await this.collect<ProjectItem>(
-          'projects.json',
-          'projects',
-          new URLSearchParams({ status }),
-        );
-        projects.push(
-          ...raw.map((p) => ({
-            id: p.id,
-            name: p.name,
-            parent: p.parent ?? null,
-            status: p.status ?? null,
-          })),
-        );
+        projects.push(...(await this.projects(status)));
       } catch (error) {
         if (
           status === '1' ||

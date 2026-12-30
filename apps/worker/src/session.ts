@@ -7,7 +7,7 @@ import { Redmine, REDMINE_URL, type SessionData } from './redmine.ts';
 import { RedmineApi } from './api.ts';
 import { reportFilterOptions, reportOptions, timeReport } from './reports.ts';
 import { teamEntries, teamIssues, teamOptions } from './team.ts';
-import { taskFilterOptions, taskList, taskOptions } from './tasks.ts';
+import { projectTasks, taskFilterOptions, taskList, taskOptions } from './tasks.ts';
 import {
   errorResponse,
   fail,
@@ -127,6 +127,10 @@ export class RedmineSessionObject {
         result = await taskOptions(client);
       else if (url.pathname.startsWith('/api/tasks/options/') && request.method === 'GET')
         result = await taskFilterOptions(client, url.pathname.split('/').at(-1)!);
+      else if (url.pathname === '/api/projects' && request.method === 'GET')
+        result = await api.projectList();
+      else if (url.pathname === '/api/projects/tasks' && request.method === 'POST')
+        result = await projectTasks(client, await requestJson(request));
       else if (url.pathname === '/api/projects/explorer' && request.method === 'GET') {
         const bool = (name: string) => {
           const value = url.searchParams.get(name);

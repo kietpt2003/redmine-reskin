@@ -5,7 +5,12 @@ import { RedmineApi, monthRange, validDate } from '../../apps/worker/src/api.ts'
 import { RedmineSessionObject } from '../../apps/worker/src/session.ts';
 import { reportFilterOptions, reportOptions, timeReport } from '../../apps/worker/src/reports.ts';
 import { teamEntries, teamIssues, teamOptions } from '../../apps/worker/src/team.ts';
-import { taskFilterOptions, taskList, taskOptions } from '../../apps/worker/src/tasks.ts';
+import {
+  projectTasks,
+  taskFilterOptions,
+  taskList,
+  taskOptions,
+} from '../../apps/worker/src/tasks.ts';
 import { redmineFixture } from './fixture.mjs';
 
 async function fixture(t) {
@@ -255,6 +260,51 @@ test('project explorer filters ancestors/descendants, inactive status, dates and
     }),
     { projects: [], tasks: [] },
   );
+});
+
+test('light project view lists projects without issues and reads one page of 25 per request', async (t) => {
+  const f = await fixture(t);
+  await f.client.login(credentials());
+  assert.deepEqual(await f.api.projectList(), [
+    { id: 1, name: 'Parent', parent: null, status: 1 },
+    { id: 2, name: 'Child', parent: { id: 1 }, status: 1 },
+  ]);
+  const sent = () => f.calls.filter((c) => c.path === '/issues.json');
+  assert.equal(sent().length, 0);
+  f.mode.related = { assigned_to_id: [1, 60] };
+  const query = {
+    projectId: 1,
+    onlyMine: true,
+    onlyOpen: true,
+    createdSince: '2026-10-01',
+    search: ' login ',
+    offset: 0,
+  };
+  const first = await projectTasks(f.client, query);
+  assert.deepEqual([first.tasks.length, first.total, first.next], [25, 60, [25]]);
+  assert.equal(first.tasks[0].description, undefined);
+  assert.equal(sent().length, 1);
+  const params = sent()[0].query;
+  assert.equal(params.get('limit'), '25');
+  assert.deepEqual(params.getAll('v[project_id][]'), ['1']);
+  assert.equal(params.get('op[status_id]'), 'o');
+  assert.equal(params.get('v[created_on][]'), '2026-10-01');
+  assert.equal(params.get('v[subject][]'), 'login');
+  const last = await projectTasks(f.client, { ...query, offset: 50 });
+  assert.deepEqual([last.tasks.length, last.next], [10, [null]]);
+  assert.equal(sent().length, 2);
+  for (const patch of [
+    { projectId: 0 },
+    { offset: -1 },
+    { createdSince: '2026-02-30' },
+    { search: 'x'.repeat(256) },
+    { limit: 500 },
+  ])
+    await assert.rejects(
+      projectTasks(f.client, { ...query, ...patch }),
+      (e) => e.code === 'INVALID_INPUT',
+    );
+  assert.equal(sent().length, 2);
 });
 
 test('spent time report reads Redmine options, sends valid filters and keeps hours aligned', async (t) => {
