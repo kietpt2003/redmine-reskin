@@ -17,6 +17,8 @@ import type {
   TimeLogSave,
   ExplorerData,
   ExplorerQuery,
+  ProjectItem,
+  ProjectTaskQuery,
   SubtaskForm,
   SubtaskInput,
   SubtaskSave,
@@ -225,6 +227,23 @@ export const subtasks: SubtaskTransport = isDesktop
           `issues/${parentId}/subtasks${trackerId === null ? '' : `?trackerId=${trackerId}`}`,
         ),
       create: (parentId, input) => calendarRequest(`issues/${parentId}/subtasks`, 'POST', input),
+    };
+
+export type ProjectTransport = {
+  list(signal: AbortSignal): Promise<ProjectItem[]>;
+  tasks(query: ProjectTaskQuery, signal: AbortSignal): Promise<TaskPage>;
+};
+
+/** Small reads for one project at a time; loadExplorer below reads everything. */
+export const projects: ProjectTransport = isDesktop
+  ? {
+      list: () => native('project_list'),
+      tasks: (query) => native('project_tasks', { query }),
+    }
+  : {
+      list: (signal) => calendarRequest('projects', 'GET', undefined, signal),
+      // Only reads; POST keeps the searched text out of the URL.
+      tasks: (query, signal) => calendarRequest('projects/tasks', 'POST', query, signal),
     };
 
 /** Aborting stops the web request; on desktop a newer load replaces the running one. */

@@ -60,6 +60,7 @@ export const vi = {
   overview: 'Tổng quan',
   calendar: 'Calendar',
   projects: 'Dự án',
+  board: 'Dự án nhanh',
   tasks: 'Công việc',
   gantt: 'Tiến độ',
   time: 'Thời gian',
@@ -349,6 +350,22 @@ export const vi = {
   noFavorites: 'Chưa có dự án yêu thích. Tắt Only Favorite Projects rồi bấm ngôi sao cạnh dự án.',
   noProjects: 'Không có dự án để hiển thị với bộ lọc hiện tại.',
   issueSavedSync: (id: number) => `Đã lưu issue #${id}. Bấm Đồng bộ để tải lại dữ liệu.`,
+
+  // Quick projects
+  boardText: 'Chỉ tải issue của dự án đang chọn, mỗi lần 25 issue, để nhẹ cho máy chủ Redmine.',
+  boardProjects: 'Danh sách dự án',
+  boardFavorites: 'Yêu thích',
+  boardAll: (count: number) => `Tất cả dự án (${count})`,
+  loadingProjectList: 'Đang tải danh sách dự án…',
+  reloadProjects: 'Tải lại danh sách dự án',
+  pickProject: 'Chọn một dự án trong danh sách để xem issue.',
+  boardOpen: 'Đang mở',
+  boardMine: 'Giao cho tôi',
+  boardRecent: 'Tạo gần đây',
+  boardSearch: 'Tìm',
+  boardSearchPlaceholder: 'Tìm trong tiêu đề, nhấn Enter…',
+  boardMore: 'Tải thêm 25 issue',
+  readAt: (time: string) => `tải lúc ${time}`,
 
   // New subtask
   addSubtask: (id: number) => `Tạo subtask cho issue #${id}`,

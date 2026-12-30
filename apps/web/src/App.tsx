@@ -7,6 +7,8 @@ import { Icon } from './Icon';
 import { Intro, shouldShowIntro } from './intro/Intro';
 import { appVersion } from './version';
 import { Calendar } from './calendar/Calendar';
+import { forgetProjects } from './projects/board';
+import { ProjectBoard } from './projects/ProjectBoard';
 import { ProjectExplorer } from './projects/ProjectExplorer';
 import { Gantt } from './gantt/Gantt';
 import { TaskList } from './tasks/TaskList';
@@ -61,9 +63,9 @@ export function App() {
   const [showPassword, setShowPassword] = useState(false);
   const operation = useRef(false);
   const usernameRef = useRef<HTMLInputElement>(null);
-  const [tab, setTab] = useState<'overview' | 'calendar' | 'projects' | 'tasks' | 'gantt' | 'time'>(
-    'overview',
-  );
+  const [tab, setTab] = useState<
+    'overview' | 'calendar' | 'projects' | 'board' | 'tasks' | 'gantt' | 'time'
+  >('overview');
   const [calendarBusy, setCalendarBusy] = useState(false);
   const calendarExpired = useCallback((problem: ApiError) => {
     setError(problem);
@@ -71,6 +73,9 @@ export function App() {
     setCalendarBusy(false);
   }, []);
   const profile = session?.profile;
+  useEffect(() => {
+    if (!profile) forgetProjects();
+  }, [profile]);
 
   useEffect(() => {
     let active = true;
@@ -179,6 +184,15 @@ export function App() {
             <button
               type="button"
               disabled={calendarBusy}
+              onClick={() => setTab('board')}
+              className={`nav-item ${tab === 'board' ? 'selected' : ''}`}
+            >
+              <Icon name="bolt" />
+              {m.board}
+            </button>
+            <button
+              type="button"
+              disabled={calendarBusy}
               onClick={() => setTab('tasks')}
               className={`nav-item ${tab === 'tasks' ? 'selected' : ''}`}
             >
@@ -235,6 +249,8 @@ export function App() {
             />
           ) : tab === 'projects' ? (
             <ProjectExplorer key={profile.id} userId={profile.id} onExpired={calendarExpired} />
+          ) : tab === 'board' ? (
+            <ProjectBoard key={profile.id} userId={profile.id} onExpired={calendarExpired} />
           ) : tab === 'tasks' ? (
             <TaskList key={profile.id} onExpired={calendarExpired} />
           ) : tab === 'gantt' ? (

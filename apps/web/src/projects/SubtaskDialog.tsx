@@ -28,7 +28,7 @@ export function SubtaskDialog({
   onSaved,
   onExpired,
 }: {
-  parent: ExplorerTask;
+  parent: Pick<ExplorerTask, 'id' | 'subject' | 'project'>;
   onClose(): void;
   onReload(): void;
   onSaved(result: SubtaskSave): void;

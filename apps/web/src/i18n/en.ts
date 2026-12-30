@@ -77,6 +77,7 @@ export const en: Messages = {
   overview: 'Overview',
   calendar: 'Calendar',
   projects: 'Projects',
+  board: 'Quick projects',
   tasks: 'Tasks',
   gantt: 'Progress',
   time: 'Time',
@@ -360,6 +361,23 @@ export const en: Messages = {
     'No favorite projects yet. Turn off Only Favorite Projects, then select the star next to a project.',
   noProjects: 'No projects to show with the current filters.',
   issueSavedSync: (id) => `Issue #${id} saved. Select Sync to reload the data.`,
+
+  // Quick projects
+  boardText:
+    'Reads only the selected project, 25 issues at a time, to stay light on the Redmine server.',
+  boardProjects: 'Project list',
+  boardFavorites: 'Favorites',
+  boardAll: (projects) => `All projects (${projects})`,
+  loadingProjectList: 'Loading the project list…',
+  reloadProjects: 'Reload the project list',
+  pickProject: 'Choose a project from the list to see its issues.',
+  boardOpen: 'Open',
+  boardMine: 'Assigned to me',
+  boardRecent: 'Created recently',
+  boardSearch: 'Search',
+  boardSearchPlaceholder: 'Search in subjects, press Enter…',
+  boardMore: 'Load 25 more issues',
+  readAt: (time) => `read at ${time}`,
 
   // New subtask
   addSubtask: (id) => `Create subtask for issue #${id}`,
