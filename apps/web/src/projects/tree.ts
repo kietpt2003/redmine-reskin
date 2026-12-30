@@ -8,10 +8,14 @@ export type ProjectNode = {
   subProjects: ProjectNode[];
 };
 
-/** Same calendar day two months earlier, or that month's last day when it is shorter. */
-export function twoMonthsAgo(now = new Date()): string {
-  const lastDay = new Date(now.getFullYear(), now.getMonth() - 1, 0).getDate();
-  const date = new Date(now.getFullYear(), now.getMonth() - 2, Math.min(now.getDate(), lastDay));
+/** Same calendar day the selected number of months earlier, or that month's last day when it is shorter. */
+export function monthsAgo(months: number, now = new Date()): string {
+  const lastDay = new Date(now.getFullYear(), now.getMonth() - months + 1, 0).getDate();
+  const date = new Date(
+    now.getFullYear(),
+    now.getMonth() - months,
+    Math.min(now.getDate(), lastDay),
+  );
   return [
     date.getFullYear(),
     String(date.getMonth() + 1).padStart(2, '0'),

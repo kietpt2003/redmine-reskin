@@ -17,12 +17,14 @@ import { Assignee } from '../Assignee';
 import { IssueLink, ProjectLink } from '../RedmineLink';
 import { asApiError, loadExplorer } from '../transport';
 import { readFavorites, toggleFavorite } from './favorites';
+import { SETTLE } from './board';
+import { MonthSlider } from './MonthSlider';
 import { SubtaskDialog } from './SubtaskDialog';
 import {
   buildTree,
   filterTree,
   treeStats,
-  twoMonthsAgo,
+  monthsAgo,
   type ProjectNode,
   type TaskNode,
 } from './tree';
@@ -31,6 +33,7 @@ import './projects.css';
 type Scope = {
   onlyMine: boolean;
   recentOnly: boolean;
+  recentMonths: number;
   includeInactive: boolean;
   favoritesOnly: boolean;
 };
@@ -74,6 +77,7 @@ export function ProjectExplorer({
       : {
           onlyMine: false,
           recentOnly: true,
+          recentMonths: 2,
           includeInactive: false,
           favoritesOnly: readFavorites(userId).length > 0,
         },
@@ -94,9 +98,11 @@ export function ProjectExplorer({
   const [logging, setLogging] = useState<ExplorerTask | null>(null);
   const [addingTo, setAddingTo] = useState<ExplorerTask | null>(null);
   const request = useRef<AbortController | null>(null);
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const load = useCallback(
     async (next: Scope, favoriteIds: number[]) => {
+      clearTimeout(waiting.current);
       request.current?.abort();
       const current = new AbortController();
       request.current = current;
@@ -111,7 +117,7 @@ export function ProjectExplorer({
                 {
                   onlyMine: next.onlyMine,
                   includeInactive: next.includeInactive,
-                  createdSince: next.recentOnly ? twoMonthsAgo() : null,
+                  createdSince: next.recentOnly ? monthsAgo(next.recentMonths) : null,
                   projectIds: next.favoritesOnly ? favoriteIds : null,
                 },
                 current.signal,
@@ -133,21 +139,27 @@ export function ProjectExplorer({
 
   const initial = useRef({ scope, favorites });
   useEffect(() => {
-    void load(initial.current.scope, initial.current.favorites);
+    // React's development double mount would otherwise start the scan twice.
+    const { scope, favorites } = initial.current;
+    waiting.current = setTimeout(() => void load(scope, favorites));
     return () => {
+      clearTimeout(waiting.current);
       request.current?.abort();
       request.current = null;
     };
   }, [load]);
 
-  function changeScope(change: Partial<Scope>) {
+  /** Every load scans Redmine, so a moving slider waits until it rests. */
+  function changeScope(change: Partial<Scope>, delay = 0) {
     const next = { ...scope, ...change };
     remembered = { userId, scope: next };
     setScope(next);
     setNotice(null);
     const ids = readFavorites(userId);
     setFavorites(ids);
-    void load(next, ids);
+    clearTimeout(waiting.current);
+    if (delay) waiting.current = setTimeout(() => void load(next, ids), delay);
+    else void load(next, ids);
   }
 
   function changeFavorite(id: number) {
@@ -331,12 +343,12 @@ export function ProjectExplorer({
     </ul>
   );
 
-  const filters: { key: keyof Scope; label: string; title: string }[] = [
+  const filters: { key: Exclude<keyof Scope, 'recentMonths'>; label: string; title: string }[] = [
     { key: 'onlyMine', label: 'Only My Tasks', title: m.onlyMineHint },
     {
       key: 'recentOnly',
-      label: 'Created: Last 2 Months',
-      title: m.recentHint,
+      label: `Created: Last ${scope.recentMonths} ${scope.recentMonths === 1 ? 'Month' : 'Months'}`,
+      title: m.recentHint(scope.recentMonths),
     },
     {
       key: 'includeInactive',
@@ -372,14 +384,23 @@ export function ProjectExplorer({
       </div>
       <div className="explorer-filters" role="group" aria-label={m.projectFilters}>
         {filters.map(({ key, label, title }) => (
-          <label key={key} title={title}>
-            <input
-              type="checkbox"
-              checked={scope[key]}
-              onChange={(event) => changeScope({ [key]: event.target.checked })}
-            />
-            {label}
-          </label>
+          <div key={key} className="explorer-filter">
+            <label title={title}>
+              <input
+                type="checkbox"
+                checked={scope[key]}
+                onChange={(event) => changeScope({ [key]: event.target.checked })}
+              />
+              {label}
+            </label>
+            {key === 'recentOnly' && (
+              <MonthSlider
+                months={scope.recentMonths}
+                disabled={!scope.recentOnly}
+                onChange={(recentMonths) => changeScope({ recentMonths }, SETTLE)}
+              />
+            )}
+          </div>
         ))}
       </div>
       <div className="explorer-search">

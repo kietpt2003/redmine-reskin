@@ -8,6 +8,67 @@
   gap: 10px;
   margin-top: 22px;
 }
+.explorer-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+.month-slider {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: #527286;
+}
+.month-slider.off {
+  opacity: 0.5;
+}
+.month-track {
+  --thumb: 16px;
+  position: relative;
+  width: 170px;
+  padding-top: 25px;
+}
+.month-track output {
+  position: absolute;
+  top: 0;
+  /* The thumb's centre never reaches the ends of the track. */
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--at));
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  color: white;
+  background: #087da5;
+  border-radius: 5px;
+}
+.month-track output::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -4px;
+  border: 4px solid transparent;
+  border-top-color: #087da5;
+  border-bottom: 0;
+}
+.explorer-page .month-track input {
+  display: block;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: #087da5;
+  cursor: pointer;
+}
+.explorer-page .month-track input:disabled {
+  cursor: default;
+}
 .explorer-filters label {
   display: inline-flex;
   align-items: center;
@@ -23,7 +84,7 @@
   background: var(--tint);
   border-color: #9fd0e6;
 }
-.explorer-page .explorer-filters input {
+.explorer-page .explorer-filters input[type='checkbox'] {
   width: 16px;
   height: 16px;
   margin: 0;

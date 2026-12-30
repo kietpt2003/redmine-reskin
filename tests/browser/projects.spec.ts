@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './fixtures';
+import { monthsAgo } from '../../apps/web/src/projects/tree';
 import type {
   ExplorerData,
   ExplorerTask,
@@ -99,6 +100,61 @@ test('uses the requested default filters and sends every change to the server', 
   await page.getByRole('button', { name: 'Tổng quan', exact: true }).click();
   await page.getByRole('button', { name: 'Dự án', exact: true }).click();
   await expect(box('Only My Tasks')).toBeChecked();
+});
+
+test('selects 1–12 months, keeps the selection across tabs, and can disable the date filter', async ({
+  page,
+}) => {
+  const queries = await setup(page);
+  const slider = page.getByRole('slider', { name: 'Số tháng kể từ khi tạo issue' });
+  await expect(slider).toHaveValue('2');
+  await expect(slider).toHaveAttribute('min', '1');
+  await expect(slider).toHaveAttribute('max', '12');
+  await slider.focus();
+  await slider.press('Home');
+  await expect(slider).toHaveValue('1');
+  await expect(
+    page.getByRole('checkbox', { name: 'Created: Last 1 Month', exact: true }),
+  ).toBeChecked();
+  await expect.poll(() => queries.at(-1)?.createdSince).toBe('2026-11-30');
+  await slider.press('End');
+  await expect(slider).toHaveValue('12');
+  await expect.poll(() => queries.at(-1)?.createdSince).toBe('2025-12-31');
+  await page.getByRole('button', { name: 'Tổng quan', exact: true }).click();
+  await page.getByRole('button', { name: 'Dự án', exact: true }).click();
+  await expect(slider).toHaveValue('12');
+  const checkbox = page.getByRole('checkbox', { name: 'Created: Last 12 Months', exact: true });
+  await checkbox.uncheck();
+  await expect(slider).toBeDisabled();
+  await expect.poll(() => queries.at(-1)?.createdSince).toBeUndefined();
+  await checkbox.check();
+  await expect(slider).toBeEnabled();
+  await expect.poll(() => queries.at(-1)?.createdSince).toBe('2025-12-31');
+});
+
+test('shows the chosen months on the slider and scans once after it rests', async ({ page }) => {
+  const queries = await setup(page);
+  expect(queries).toHaveLength(1);
+  const value = page.locator('.month-track output');
+  await expect(value).toHaveText('2 tháng');
+  const slider = page.getByRole('slider', { name: 'Số tháng kể từ khi tạo issue' });
+  // The checkbox size of the other filters once squeezed the whole track into 16px.
+  expect((await slider.boundingBox())!.width).toBeGreaterThan(150);
+  await slider.focus();
+  for (let months = 3; months <= 8; months++) {
+    await slider.press('ArrowRight');
+    await expect(value).toHaveText(`${months} tháng`);
+  }
+  await expect.poll(() => queries.at(-1)?.createdSince).toBe('2026-04-30');
+  await page.waitForTimeout(600);
+  // Slow machines may rest once in between, but never one scan for each step.
+  expect(queries.length).toBeLessThanOrEqual(3);
+});
+
+test('month cutoffs clamp the day at month ends, including leap years', () => {
+  expect(monthsAgo(1, new Date(2026, 2, 31))).toBe('2026-02-28');
+  expect(monthsAgo(1, new Date(2024, 2, 31))).toBe('2024-02-29');
+  expect(monthsAgo(12, new Date(2024, 1, 29))).toBe('2023-02-28');
 });
 
 test('nests subprojects and subtasks, collapses and searches with matches opened', async ({
